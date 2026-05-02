@@ -10,8 +10,22 @@
       src: url('Prata-Regular.ttf') format('truetype');
       font-weight: normal; font-style: normal;
     }
-    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; cursor: none !important; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; }
+
+    /* ── CUSTOM CURSOR ── */
+    #custom-cursor {
+      position: fixed;
+      width: 44px; height: 44px;
+      border-radius: 50%;
+      background: #ffffff;
+      mix-blend-mode: exclusion;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 99999;
+      top: -100px; left: -100px;
+      transition: opacity 0.2s ease;
+    }
 
     .page { position: fixed; inset: 0; width: 100%; height: 100%; }
 
@@ -51,7 +65,7 @@
       overflow: hidden;
       transform: translateX(100%); opacity: 0;
       transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
-      z-index: 5; cursor: crosshair; user-select: none;
+      z-index: 5; user-select: none;
     }
     #page-world.active    { transform: translateX(0); opacity: 1; }
     #page-world.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
@@ -82,7 +96,7 @@
     }
     #page-kq.active    { transform: translateX(0); opacity: 1; }
     #page-kq.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
-    #kqCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #kqCanvas { position: absolute; inset: 0; }
     #continueKQ {
       position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.45;
     }
@@ -112,7 +126,7 @@
     }
     #page-mh.active    { transform: translateX(0); opacity: 1; }
     #page-mh.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
-    #mhCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #mhCanvas { position: absolute; inset: 0; }
     #continueMH {
       position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
     }
@@ -196,6 +210,9 @@
   <button class="tbc-btn" id="continueMain">
     <img src="continue.svg" width="249" height="48" alt="To Be Continued">
   </button>
+
+  <!-- CUSTOM CURSOR -->
+  <div id="custom-cursor"></div>
 
 <script>
 /* ═══════════════════════════════════════════
@@ -726,11 +743,12 @@ function mhRender(gradW, loopW) {
 const SBR_BG         = '#7CBD5C';
 const SBR_COLOR      = '#FFF77B';
 const SBR_TEXT_UNIT  = 'STEEL BALL RUN ';
-const SBR_FONT_PT    = 64;       // base pt; perspective-scaled per char
+const SBR_FONT_PT    = 74;       // base pt; perspective-scaled per char
 const SBR_LATS       = 5;        // exactly 5 latitude bands
 const SBR_KERN       = 1.10;     // tracking: 1.0 = tight, 1.10 = 10% wider
 const SBR_R_FACTOR   = 0.38;
 const SBR_FOV_F      = 3.2;
+const SBR_SHEAR_K    = 0.40;     // sphere-surface trapezoid shear (×cosAng)
 const SBR_BASE_ROT   = 0.0028;
 const SBR_ACCEL      = 0.00055;
 const SBR_MAX_EXTRA  = 0.10;
@@ -803,14 +821,14 @@ function sbrRender() {
   sbrCtx.fillRect(0, 0, W, H);
 
   // ── 2. Build character list ──
-  //   5 bands spaced equally in SCREEN-Y so each row has the same visual gap.
-  //   Each character stores cosAng = z3d/latR for per-char horizontal warp.
+  //   5 bands spaced equally in SCREEN-Y.
+  //   Each char stores cosAng (horizontal warp) and sinLat (vertical shear).
   const charList = [];
-  const Y_SPAN   = 0.88;  // ±88% of R in screen space → lat ≈ ±61.6°
+  const Y_SPAN   = 0.72;  // ±72% of R in screen space — tighter than 0.88 but sphere-safe
 
   for (let li = 0; li < SBR_LATS; li++) {
     const t      = li / (SBR_LATS - 1);
-    const yFrac  = -Y_SPAN + t * 2 * Y_SPAN;          // −0.88 … +0.88
+    const yFrac  = -Y_SPAN + t * 2 * Y_SPAN;          // −0.72 … +0.72
     const lat    = Math.asin(yFrac);                    // equal screen-Y spacing
     const cosLat = Math.cos(lat);
     const sinLat = Math.sin(lat);
@@ -838,12 +856,10 @@ function sbrRender() {
         const x2d    = cx + x3d * psc;
         const y2d    = cy - y3d * psc;
 
-        // Horizontal warp factor: how much of the char faces the viewer.
-        // At ang=0 (front) → cosAng=1 (full width).
-        // At ang=90° (side) → cosAng≈0 (edge-on, invisible).
+        // cosAng: horizontal warp (1 = facing viewer, 0 = edge-on)
         const cosAng = Math.max(0.01, z3d / latR);
 
-        charList.push({ ch, x2d, y2d, psc, z3d, cosAng });
+        charList.push({ ch, x2d, y2d, psc, z3d, cosAng, sinLat });
         cumW += slotW;
       }
     }
@@ -852,24 +868,24 @@ function sbrRender() {
   // ── 3. Sort back → front ──
   charList.sort((a, b) => a.z3d - b.z3d);
 
-  // ── 4. Clip to sphere, draw with per-char warp ──
-  sbrCtx.save();
-  sbrCtx.beginPath();
-  sbrCtx.arc(cx, cy, R, 0, Math.PI * 2);
-  sbrCtx.clip();
-
-  const FADE_START = -R * 0.07;
-  const FADE_END   =  R * 0.13;
+  // ── 4. Draw with per-char sphere-surface warp (no hard circle clip) ──
+  //   Fade chars near the rim so the sphere edge looks clean without a hard clip.
+  const FADE_START = R * 0.08;   // begin fading (front hemisphere only)
+  const FADE_END   = R * 0.24;   // fully opaque past this depth
 
   for (const c of charList) {
-    if (c.z3d < FADE_START) continue;
+    if (c.z3d < FADE_START) continue;   // back-face & rim → skip
 
     const alpha  = Math.min(1, (c.z3d - FADE_START) / (FADE_END - FADE_START));
     const fontPt = Math.round(SBR_FONT_PT * c.psc);
 
     sbrCtx.save();
     sbrCtx.translate(c.x2d, c.y2d);
-    sbrCtx.scale(c.cosAng, 1);    // ← core warp: compress char width by viewing angle
+    // Horizontal scale (cosAng) + trapezoidal shear scaled by cosAng:
+    //   Top rows (sinLat>0): top of char compresses more than bottom → sphere-mapped look.
+    //   Bottom rows (sinLat<0): inverted taper. cosAng factor ensures side-on chars
+    //   get near-zero shear (they're edge-on and barely visible anyway).
+    sbrCtx.transform(c.cosAng, 0, c.sinLat * c.cosAng * SBR_SHEAR_K, 1, 0, 0);
     sbrCtx.globalAlpha  = alpha;
     sbrCtx.font         = `${fontPt}pt Prata`;
     sbrCtx.fillStyle    = SBR_COLOR;
@@ -884,9 +900,25 @@ function sbrRender() {
     sbrCtx.fillText(c.ch, 0, 0);
     sbrCtx.restore();
   }
-
-  sbrCtx.restore();  // remove sphere clip
 }
+
+
+/* ═══════════════════════════════════════════
+   CUSTOM CURSOR — white circle, exclusion blend
+   Appears white on dark bg, inverted on light bg, complementary on colour
+═══════════════════════════════════════════ */
+(function () {
+  const cur = document.getElementById('custom-cursor');
+  let shown = false;
+
+  document.addEventListener('mousemove', e => {
+    cur.style.left = e.clientX + 'px';
+    cur.style.top  = e.clientY + 'px';
+    if (!shown) { cur.style.opacity = '1'; shown = true; }
+  });
+  document.addEventListener('mouseleave', () => { cur.style.opacity = '0'; shown = false; });
+  document.addEventListener('mouseenter', () => { cur.style.opacity = '1'; shown = true; });
+})();
 </script>
 </body>
 </html>
