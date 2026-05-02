@@ -348,14 +348,14 @@ const sfx = {
   p1: makeAudio('P1.mp3', 0.80, false),
   p2: makeAudio('P2.mp3', 0.80, false),
   p3: makeAudio('P3.mp3', 0.80, false),
-  p4: makeAudio('p4.mp3', 0.65, true),
+  p4: makeAudio('p4.mp3', 0.97, true),
   p5: makeAudio('P5.mp3', 0.65, true),
 };
 function playFX(a) { a.currentTime = 0; a.play().catch(() => {}); }
 
 (function startBGMusic() {
   sfx.p0.play().catch(() => {
-    const unlock = () => { sfx.p0.play().catch(() => {}); };
+    const unlock = () => { if (currentPage === 0) sfx.p0.play().catch(() => {}); };
     document.addEventListener('pointerdown', unlock, { once: true });
     document.addEventListener('keydown',     unlock, { once: true });
     document.addEventListener('touchstart',  unlock, { once: true });
@@ -521,7 +521,7 @@ function _worldPress() {
 pageWorld.addEventListener('mousedown', _worldPress);
 pageWorld.addEventListener('touchstart', e => { if (e.target.closest('#continueWorld')) return; e.preventDefault(); _worldPress(); }, { passive: false });
 pageWorld.addEventListener('mouseup',    wRelease);
-pageWorld.addEventListener('touchend',   e => { e.preventDefault(); wRelease(); }, { passive: false });
+pageWorld.addEventListener('touchend',   e => { if (e.target.closest('#continueWorld')) return; e.preventDefault(); wRelease(); }, { passive: false });
 pageWorld.addEventListener('mouseleave', () => { if(wMouseDown) wRelease(); });
 function wRelease(){
   if(!wMouseDown) return; wMouseDown=false;
