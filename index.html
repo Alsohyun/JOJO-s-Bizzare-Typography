@@ -13,7 +13,7 @@
     *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; cursor: none !important; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; }
 
-    /* ── CUSTOM CURSOR ── */
+    /* ── CUSTOM CURSOR (hidden on touch devices) ── */
     #custom-cursor {
       position: fixed;
       width: 44px; height: 44px;
@@ -26,6 +26,7 @@
       top: -100px; left: -100px;
       transition: opacity 0.2s ease;
     }
+    @media (hover: none) { #custom-cursor { display: none; } }
 
     .page { position: fixed; inset: 0; width: 100%; height: 100%; }
 
@@ -38,14 +39,18 @@
     }
     #page-main.exit { transform: translateX(-100%); opacity: 0; pointer-events: none; }
     .main-title {
-      font-family: 'Prata', serif; font-size: 256pt; line-height: 1;
+      font-family: 'Prata', serif;
+      font-size: clamp(40px, 18vw, 341px); /* 341px ≈ 256pt; scales down on small screens */
+      line-height: 1;
       background: linear-gradient(to bottom, #FA83E1, #f9f9f9);
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
       background-clip: text; user-select: none;
     }
     .main-subtitle {
-      font-family: 'Prata', serif; font-size: 32pt;
+      font-family: 'Prata', serif;
+      font-size: clamp(13px, 1.8vw, 43px); /* 43px ≈ 32pt */
       color: #f9f9f9; margin-top: 10px; user-select: none;
+      text-align: center; padding: 0 16px;
     }
 
     /* ── SHARED CONTINUE BUTTON ── */
@@ -54,6 +59,7 @@
       transition: opacity 0.25s ease, transform 0.25s ease;
     }
     .tbc-btn:hover { transform: translateX(8px); }
+    .tbc-btn img { max-width: min(249px, 55vw); height: auto; }
     #continueMain {
       position: fixed; bottom: 36px; right: 48px; z-index: 200; opacity: 0.88;
     }
@@ -111,7 +117,7 @@
     }
     #page-kr.active    { transform: translateX(0); opacity: 1; }
     #page-kr.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
-    #krCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #krCanvas { position: absolute; inset: 0; }
     #continueKR {
       position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
     }
@@ -141,7 +147,7 @@
     }
     #page-sbr.active    { transform: translateX(0); opacity: 1; }
     #page-sbr.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
-    #sbrCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #sbrCanvas { position: absolute; inset: 0; }
     #continueSBR {
       position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
     }
@@ -216,7 +222,19 @@
 
 <script>
 /* ═══════════════════════════════════════════
-   NAVIGATION  (5 pages: 0=Main 1=World 2=KQ 3=KR 4=MH)
+   RESPONSIVE FONT HELPER
+   Scales canvas font pt proportionally from 1080p reference.
+   CSS pages use clamp() directly in stylesheet.
+═══════════════════════════════════════════ */
+function dynFontPt(basePt, minPt) {
+  // Use the smaller viewport dimension against 1080 reference baseline
+  const ref = Math.min(window.innerWidth, window.innerHeight);
+  return Math.max(minPt, Math.min(basePt, Math.round(basePt * ref / 1080)));
+}
+
+
+/* ═══════════════════════════════════════════
+   NAVIGATION  (6 pages: 0=Main 1=World 2=KQ 3=KR 4=MH 5=SBR)
 ═══════════════════════════════════════════ */
 const pageMain  = document.getElementById('page-main');
 const pageWorld = document.getElementById('page-world');
@@ -248,7 +266,6 @@ function navTo(n) {
   } else {
     // ── Back: current page exits RIGHT, previous slides in from LEFT ──
     if (prev === 1) resetWorld();
-    // Stop hold-audio for pages that use it
     if (prev === 4) { sfx.p4.pause(); sfx.p4.currentTime = 0; }
     if (prev === 5) { sfx.p5.pause(); sfx.p5.currentTime = 0; }
     pageNodes[prev].classList.remove('active', 'exit-left');
@@ -257,20 +274,15 @@ function navTo(n) {
       sfx.p0.play().catch(() => {});
     } else {
       const el = pageNodes[n];
-      // 1. Disable transition, snap to left edge (where the page previously exited to)
+      // Instantly reposition at left edge without transition, then animate in
       el.style.transition = 'none';
       el.classList.remove('exit-left');
       el.style.transform  = 'translateX(-100%)';
       el.style.opacity    = '0';
-      // 2. Force a synchronous reflow so the browser registers the start position
-      void el.offsetWidth;
-      // 3. Re-enable transition and add active → animates smoothly from left
+      void el.offsetWidth; // force reflow
       el.style.transition = '';
       el.classList.add('active');
-      requestAnimationFrame(() => {
-        el.style.transform = '';
-        el.style.opacity   = '';
-      });
+      requestAnimationFrame(() => { el.style.transform = ''; el.style.opacity = ''; });
     }
   }
 }
@@ -300,18 +312,31 @@ window.addEventListener('wheel', e => {
   else navTo(currentPage - 1);
 }, { passive: true });
 
+// ── Touch swipe navigation (mobile) ──
+let _swipeX = 0, _swipeY = 0;
+document.addEventListener('touchstart', e => {
+  _swipeX = e.touches[0].clientX;
+  _swipeY = e.touches[0].clientY;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - _swipeX;
+  const dy = e.changedTouches[0].clientY - _swipeY;
+  // Trigger only for clearly horizontal swipes of ≥80px
+  if (Math.abs(dx) >= 80 && Math.abs(dx) > Math.abs(dy) * 2.5) {
+    if (dx < 0) navTo(currentPage + 1);
+    else        navTo(currentPage - 1);
+  }
+}, { passive: true });
+
 
 /* ═══════════════════════════════════════════
    AUDIO
    P0 → background loop on main title
    P1-P3 → one-shot SFX per click
-   P4-P5 → ambient loop while mouse held
+   P4-P5 → ambient loop while pointer held
 ═══════════════════════════════════════════ */
 function makeAudio(src, vol, loop) {
-  const a = new Audio(src);
-  a.volume = vol;
-  a.loop   = !!loop;
-  return a;
+  const a = new Audio(src); a.volume = vol; a.loop = !!loop; return a;
 }
 const sfx = {
   p0: makeAudio('P0.mp3', 0.45, true),
@@ -321,22 +346,66 @@ const sfx = {
   p4: makeAudio('p4.mp3', 0.65, true),
   p5: makeAudio('P5.mp3', 0.65, true),
 };
-
-// Helper: restart a one-shot SFX from the beginning
 function playFX(a) { a.currentTime = 0; a.play().catch(() => {}); }
 
-// Try to auto-play P0; if blocked by browser policy, start on first interaction
 (function startBGMusic() {
   sfx.p0.play().catch(() => {
-    const unlock = () => {
-      sfx.p0.play().catch(() => {});
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown',     unlock);
-    };
+    const unlock = () => { sfx.p0.play().catch(() => {}); };
     document.addEventListener('pointerdown', unlock, { once: true });
     document.addEventListener('keydown',     unlock, { once: true });
+    document.addEventListener('touchstart',  unlock, { once: true });
   });
 })();
+
+
+/* ═══════════════════════════════════════════
+   GLOBAL RESIZE HANDLER
+   Resizes all active canvases and re-runs measurements.
+   Called on window resize (includes F11 fullscreen toggle).
+═══════════════════════════════════════════ */
+function handleResize() {
+  const W = window.innerWidth, H = window.innerHeight;
+
+  // Recompute dynamic font strings first
+  updateKQDims();
+  updateKRDims();
+  updateMHDims();
+
+  if (worldStarted) {
+    ringCanvas.width = W; ringCanvas.height = H;
+    maxRadius = Math.hypot(W / 2, H / 2) + 60;
+    buildWorldRows();
+  }
+  if (kqStarted) {
+    kqCanvas.width = W; kqCanvas.height = H;
+    measureKQ();
+  }
+  if (krStarted) {
+    krCanvas.width = W; krCanvas.height = H;
+    measureKR();
+  }
+  if (mhStarted) {
+    mhCanvas.width = W; mhCanvas.height = H;
+    mhTmp.width    = W; mhTmp.height    = H;
+    mhCtx.font  = MH_FONT;
+    mhTextW     = mhCtx.measureText(MH_TEXT).width;
+    mhTextLeft  = (W - mhTextW) / 2;
+  }
+  if (sbrStarted) {
+    sbrCanvas.width = W; sbrCanvas.height = H;
+    // Re-measure char widths at new font size
+    const newPt = dynFontPt(74, 14);
+    sbrCtx.font   = newPt + 'pt Prata';
+    sbrCharWidths = {};
+    sbrTextUnitW  = 0;
+    for (const ch of SBR_TEXT_UNIT) {
+      if (!(ch in sbrCharWidths)) sbrCharWidths[ch] = sbrCtx.measureText(ch).width;
+      sbrTextUnitW += sbrCharWidths[ch];
+    }
+    sbrUnitEff = sbrTextUnitW * SBR_KERN;
+  }
+}
+window.addEventListener('resize', handleResize);
 
 
 /* ═══════════════════════════════════════════
@@ -439,52 +508,54 @@ function worldLoop() {
 function initWorld() {
   worldStarted=true; initRingCanvas(); buildWorldRows(); requestAnimationFrame(worldLoop);
 }
-pageWorld.addEventListener('mousedown',()=>{
+function _worldPress() {
   wMouseDown=true;
   if(wState==='scroll'||wState==='resume'){
     if(wState==='scroll') wSpeeds=[...BASE_SPEEDS];
     wState='decel'; ripDir=1; ripProg=0;
   }
   playFX(sfx.p1);
-});
-pageWorld.addEventListener('mouseup',wRelease);
-pageWorld.addEventListener('mouseleave',()=>{if(wMouseDown)wRelease();});
+}
+pageWorld.addEventListener('mousedown', _worldPress);
+pageWorld.addEventListener('touchstart', e => { e.preventDefault(); _worldPress(); }, { passive: false });
+pageWorld.addEventListener('mouseup',    wRelease);
+pageWorld.addEventListener('touchend',   e => { e.preventDefault(); wRelease(); }, { passive: false });
+pageWorld.addEventListener('mouseleave', () => { if(wMouseDown) wRelease(); });
 function wRelease(){
   if(!wMouseDown) return; wMouseDown=false;
   if(ripDir===1){ ripDir=-1; if(wState==='decel')wState='resume'; }
   else if(ripDir===0&&wState==='stopped'){ ripDir=-1; ripProg=1; }
   else if(wState==='decel'){ wState='resume'; }
 }
-window.addEventListener('resize',()=>{
-  ringCanvas.width=window.innerWidth; ringCanvas.height=window.innerHeight;
-  maxRadius=Math.hypot(window.innerWidth/2,window.innerHeight/2)+60;
-});
 
 
 /* ═══════════════════════════════════════════
    PAGE 2 — KILLER QUEEN
    Two-phase explosion: fly (friction only) → return (soft spring)
-   Larger blast, 60% slower overall
 ═══════════════════════════════════════════ */
 const KQ_WORDS   = ['KILLER','QUEEN','BITES','THE','DUST'];
-const KQ_FONT    = '256pt Prata';
-const KQ_COLOR   = '#77159C';
-const KQ_BG      = '#F9F9F9';
-const KQ_LINE_H  = 430;
-const KQ_CYCLE_H = KQ_WORDS.length * KQ_LINE_H;
 const KQ_SCROLL  = 2.0;
+const FLY_FRIC   = 0.91;
+const FLY_STOP   = 1.2;
+const SP_K       = 0.045;
+const SP_DAMP    = 0.88;
+const IMP_MAX    = 85;
+const IMP_DECAY  = 420;
 
-// Explosion physics (two-phase)
-const FLY_FRIC   = 0.91;   // per-frame velocity retention in fly phase
-const FLY_STOP   = 1.2;    // px/frame threshold → switch to spring return
-const SP_K       = 0.045;  // spring constant (soft = slow return)
-const SP_DAMP    = 0.88;   // spring damping
-const IMP_MAX    = 85;     // max impulse at click centre (px/frame)
-const IMP_DECAY  = 420;    // exponential decay radius (px)
+// Dynamic font dimensions — updated via updateKQDims() on load + resize
+let KQ_FONT   = '256pt Prata';
+let KQ_LINE_H = 430;
+let KQ_CYCLE_H = KQ_WORDS.length * KQ_LINE_H;
+function updateKQDims() {
+  const pt  = dynFontPt(256, 32);
+  KQ_FONT   = pt + 'pt Prata';
+  KQ_LINE_H = Math.round(pt * 1.68);
+  KQ_CYCLE_H = KQ_WORDS.length * KQ_LINE_H;
+}
+updateKQDims();
 
 let kqStarted = false, kqCanvas, kqCtx;
 let kqScrollY = 0, kqCharData = null;
-// State per (wordIdx, charIdx): {ox, oy, vx, vy, phase: 'idle'|'fly'|'return'}
 let kqExpState = KQ_WORDS.map(w => Array.from(w).map(()=>({ox:0,oy:0,vx:0,vy:0,phase:'idle'})));
 
 function initKQ() {
@@ -492,7 +563,12 @@ function initKQ() {
   kqCanvas=document.getElementById('kqCanvas'); kqCtx=kqCanvas.getContext('2d');
   kqCanvas.width=window.innerWidth; kqCanvas.height=window.innerHeight;
   document.fonts.ready.then(()=>{ measureKQ(); requestAnimationFrame(kqLoop); });
-  kqCanvas.addEventListener('click', kqClick);
+  kqCanvas.addEventListener('click',      kqClick);
+  kqCanvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    kqClick({ clientX: t.clientX, clientY: t.clientY });
+  }, { passive: false });
 }
 function measureKQ() {
   kqCtx.font=KQ_FONT;
@@ -510,7 +586,6 @@ function kqLoop() {
   kqScrollY+=KQ_SCROLL; if(kqScrollY>=KQ_CYCLE_H) kqScrollY-=KQ_CYCLE_H;
   const W=kqCanvas.width, H=kqCanvas.height;
 
-  // ── Physics (once per char per frame) ──
   for(let i=0;i<KQ_WORDS.length;i++){
     for(const st of kqExpState[i]){
       if(st.phase==='idle') continue;
@@ -529,9 +604,8 @@ function kqLoop() {
     }
   }
 
-  // ── Draw ──
-  kqCtx.fillStyle=KQ_BG; kqCtx.fillRect(0,0,W,H);
-  kqCtx.font=KQ_FONT; kqCtx.fillStyle=KQ_COLOR; kqCtx.textBaseline='middle';
+  kqCtx.fillStyle='#F9F9F9'; kqCtx.fillRect(0,0,W,H);
+  kqCtx.font=KQ_FONT; kqCtx.fillStyle='#77159C'; kqCtx.textBaseline='middle';
   const scrolled=kqScrollY;
   for(let i=0;i<KQ_WORDS.length;i++){
     const {chars}=kqCharData[i], exp=kqExpState[i];
@@ -561,9 +635,7 @@ function kqClick(e){
         const sx=chars[j].leftX+chars[j].w/2+st.ox, charY=sy+st.oy;
         const dx=sx-cx, dy=charY-cy;
         const dist=Math.sqrt(dx*dx+dy*dy)||1;
-        // Large impulse with exponential fall-off → chars scatter far across screen
         const imp=IMP_MAX*Math.exp(-dist/IMP_DECAY);
-        // Add random perturbation for chars at near-zero distance
         const nx=dist>2?dx/dist:(Math.random()-0.5)*2;
         const ny=dist>2?dy/dist:(Math.random()-0.5)*2;
         st.vx+=nx*imp; st.vy+=ny*imp;
@@ -576,26 +648,32 @@ function kqClick(e){
 
 /* ═══════════════════════════════════════════
    PAGE 3 — KING KRIMSON
-   Horizontal marquee, click erases 3 nearest chars for 1.5s
+   Horizontal marquee, tap erases 3 nearest chars for 1.5s
 ═══════════════════════════════════════════ */
 const KR_TEXT  = 'KING KRIMSON  EPITAPH  ';
-const KR_FONT  = '128pt Prata';
-const KR_COLOR = '#FF93BA';
-const KR_BG    = '#CB2A53';
-const KR_SPEED = 2.2; // px/frame right→left
+const KR_SPEED = 2.2;
+
+let KR_FONT = '128pt Prata';
+function updateKRDims() { KR_FONT = dynFontPt(128, 24) + 'pt Prata'; }
+updateKRDims();
 
 let krStarted = false, krCanvas, krCtx;
 let krScrollX  = 0, krUnitW = 0;
-let krChars    = []; // [{ch, relX, w}]
-let krHidden   = new Set();   // char indices currently invisible
-let krTimers   = new Map();   // char index → timeout id
+let krChars    = [];
+let krHidden   = new Set();
+let krTimers   = new Map();
 
 function initKR() {
   if (krStarted) return; krStarted=true;
   krCanvas=document.getElementById('krCanvas'); krCtx=krCanvas.getContext('2d');
   krCanvas.width=window.innerWidth; krCanvas.height=window.innerHeight;
   document.fonts.ready.then(()=>{ measureKR(); requestAnimationFrame(krLoop); });
-  krCanvas.addEventListener('click', krClick);
+  krCanvas.addEventListener('click',      krClick);
+  krCanvas.addEventListener('touchstart', e => {
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    krClick({ clientX: t.clientX, clientY: t.clientY });
+  }, { passive: false });
 }
 function measureKR() {
   krCtx.font=KR_FONT;
@@ -607,13 +685,13 @@ function krLoop() {
   if(!krStarted){requestAnimationFrame(krLoop);return;}
   krScrollX+=KR_SPEED; if(krScrollX>=krUnitW) krScrollX-=krUnitW;
   const W=krCanvas.width, H=krCanvas.height, Y=H/2;
-  krCtx.fillStyle=KR_BG; krCtx.fillRect(0,0,W,H);
-  krCtx.font=KR_FONT; krCtx.fillStyle=KR_COLOR; krCtx.textBaseline='middle';
+  krCtx.fillStyle='#CB2A53'; krCtx.fillRect(0,0,W,H);
+  krCtx.font=KR_FONT; krCtx.fillStyle='#FF93BA'; krCtx.textBaseline='middle';
   const scrolled=krScrollX;
   for(let rep=-1;rep<=2;rep++){
     const baseX=rep*krUnitW-scrolled;
     for(let i=0;i<krChars.length;i++){
-      if(krHidden.has(i)) continue; // instantly erased
+      if(krHidden.has(i)) continue;
       const {ch,relX}=krChars[i];
       const sx=baseX+relX;
       if(sx<-400||sx>W+400) continue;
@@ -628,8 +706,6 @@ function krClick(e){
   const rect=krCanvas.getBoundingClientRect();
   const cx=e.clientX-rect.left;
   const W=krCanvas.width, scrolled=krScrollX;
-
-  // Gather all visible non-space chars with their screen X centre
   const cands=[];
   for(let rep=-1;rep<=2;rep++){
     const baseX=rep*krUnitW-scrolled;
@@ -641,12 +717,9 @@ function krClick(e){
       cands.push({idx:i, dist:Math.abs(sx-cx)});
     }
   }
-  // Pick 3 closest unique indices
   cands.sort((a,b)=>a.dist-b.dist);
   const picked=new Set();
   for(const c of cands){ if(picked.size>=3) break; picked.add(c.idx); }
-
-  // Instant hide → reappear after 1.5s (no fade)
   for(const idx of picked){
     krHidden.add(idx);
     if(krTimers.has(idx)) clearTimeout(krTimers.get(idx));
@@ -658,25 +731,27 @@ function krClick(e){
 
 /* ═══════════════════════════════════════════
    PAGE 4 — MADE IN HEAVEN
-   Mouse hold → gradient wipe accelerates through text
-   Colors: bg #492788 · text #EF861B · gradient F7E166→50DEFE→ffffff→50DEFE→F7E166
+   Hold → gradient wipe accelerates through text
 ═══════════════════════════════════════════ */
 const MH_TEXT       = 'MADE IN HEAVEN';
-const MH_FONT       = '128pt Prata';
 const MH_COLOR      = '#EF861B';
 const MH_BG         = '#492788';
-const MH_BASE_SPEED = 2.2;   // px/frame at rest
-const MH_ACCEL      = 0.57;  // speed added per frame while held (50% faster than before)
-const MH_MAX_EXTRA  = 92;    // max bonus speed cap
-const MH_DECEL      = 0.93;  // multiplier per frame on release
+const MH_BASE_SPEED = 2.2;
+const MH_ACCEL      = 0.57;
+const MH_MAX_EXTRA  = 92;
+const MH_DECEL      = 0.93;
+
+let MH_FONT = '128pt Prata';
+function updateMHDims() { MH_FONT = dynFontPt(128, 24) + 'pt Prata'; }
+updateMHDims();
 
 let mhStarted   = false;
 let mhCanvas, mhCtx, mhTmp, mhTmpCtx;
-let mhWipeOff   = 0;     // monotonically increasing wipe position offset
-let mhExtraSpd  = 0;     // bonus speed from holding mouse
+let mhWipeOff   = 0;
+let mhExtraSpd  = 0;
 let mhMouseDown = false;
-let mhTextLeft  = 0;     // canvas-space x where text begins
-let mhTextW     = 0;     // pixel width of rendered text
+let mhTextLeft  = 0;
+let mhTextW     = 0;
 
 function initMH() {
   if (mhStarted) return; mhStarted = true;
@@ -684,66 +759,50 @@ function initMH() {
   mhCtx    = mhCanvas.getContext('2d');
   mhCanvas.width  = window.innerWidth;
   mhCanvas.height = window.innerHeight;
-
-  // Offscreen canvas reused every frame (avoids per-frame allocation)
   mhTmp        = document.createElement('canvas');
   mhTmp.width  = mhCanvas.width;
   mhTmp.height = mhCanvas.height;
   mhTmpCtx     = mhTmp.getContext('2d');
-
   document.fonts.ready.then(() => {
     mhCtx.font  = MH_FONT;
     mhTextW     = mhCtx.measureText(MH_TEXT).width;
     mhTextLeft  = (mhCanvas.width - mhTextW) / 2;
     requestAnimationFrame(mhLoop);
   });
-
-  mhCanvas.addEventListener('mousedown', () => { mhMouseDown = true;  sfx.p4.play().catch(()=>{}); });
-  mhCanvas.addEventListener('mouseup',   () => { mhMouseDown = false; sfx.p4.pause(); sfx.p4.currentTime = 0; });
-  mhCanvas.addEventListener('mouseleave',() => { mhMouseDown = false; sfx.p4.pause(); sfx.p4.currentTime = 0; });
+  function mhDown() { mhMouseDown = true;  sfx.p4.play().catch(()=>{}); }
+  function mhUp()   { mhMouseDown = false; sfx.p4.pause(); sfx.p4.currentTime = 0; }
+  mhCanvas.addEventListener('mousedown',  mhDown);
+  mhCanvas.addEventListener('mouseup',    mhUp);
+  mhCanvas.addEventListener('mouseleave', mhUp);
+  mhCanvas.addEventListener('touchstart', e => { e.preventDefault(); mhDown(); }, { passive: false });
+  mhCanvas.addEventListener('touchend',   e => { e.preventDefault(); mhUp();   }, { passive: false });
 }
-
 function mhLoop() {
   if (!mhStarted) { requestAnimationFrame(mhLoop); return; }
-
-  // Accelerate while held, decelerate on release
   if (mhMouseDown) {
     mhExtraSpd = Math.min(mhExtraSpd + MH_ACCEL, MH_MAX_EXTRA);
   } else {
     mhExtraSpd *= MH_DECEL;
     if (mhExtraSpd < 0.05) mhExtraSpd = 0;
   }
-
   const speed = MH_BASE_SPEED + mhExtraSpd;
-  // Stripe widens as speed rises — feels more smeared/blurry at high velocity
   const gradW = 260 + mhExtraSpd * 3.6;
-  const loopW = mhTextW + gradW;  // seamless loop span
+  const loopW = mhTextW + gradW;
   mhWipeOff  += speed;
-
   mhRender(gradW, loopW);
   requestAnimationFrame(mhLoop);
 }
-
 function mhRender(gradW, loopW) {
   const W = mhCanvas.width, H = mhCanvas.height, Y = H / 2;
-
-  // ── 1. Purple background (always, idle base) ──
-  mhCtx.fillStyle = MH_BG;
-  mhCtx.fillRect(0, 0, W, H);
-
-  // Gradient center: left → right
+  mhCtx.fillStyle = MH_BG; mhCtx.fillRect(0, 0, W, H);
   const gCenter = mhTextLeft - gradW / 2 + (mhWipeOff % loopW);
   const gx0 = gCenter - gradW / 2;
   const gx1 = gCenter + gradW / 2;
-
-  // ── 2. Background gradient — ONE smooth sweep per cycle, left → right ──
-  // bgCenter enters from off-screen-left, crosses the canvas, exits off-screen-right.
-  // bgHalfW is half of the gradient stripe width; sweepSpan ensures one full pass.
   const bgAlpha = Math.min(mhExtraSpd / MH_MAX_EXTRA, 1);
   if (bgAlpha > 0.01) {
-    const bgHalfW    = W * 0.9;                          // wide so it always covers canvas
-    const bgProgress = (mhWipeOff % loopW) / loopW;      // 0 → 1 per text cycle
-    const bgCenter   = -bgHalfW + bgProgress * (W + 2 * bgHalfW); // off-left → off-right
+    const bgHalfW    = W * 0.9;
+    const bgProgress = (mhWipeOff % loopW) / loopW;
+    const bgCenter   = -bgHalfW + bgProgress * (W + 2 * bgHalfW);
     const bgGrad     = mhCtx.createLinearGradient(bgCenter - bgHalfW, 0, bgCenter + bgHalfW, 0);
     bgGrad.addColorStop(0,    'rgba(247,225,102,0)');
     bgGrad.addColorStop(0.18, '#F7E166');
@@ -752,22 +811,12 @@ function mhRender(gradW, loopW) {
     bgGrad.addColorStop(0.64, '#50DEFE');
     bgGrad.addColorStop(0.82, '#F7E166');
     bgGrad.addColorStop(1,    'rgba(247,225,102,0)');
-    mhCtx.save();
-    mhCtx.globalAlpha = bgAlpha;
-    mhCtx.fillStyle   = bgGrad;
-    mhCtx.fillRect(0, 0, W, H);
-    mhCtx.restore();
+    mhCtx.save(); mhCtx.globalAlpha = bgAlpha; mhCtx.fillStyle = bgGrad;
+    mhCtx.fillRect(0, 0, W, H); mhCtx.restore();
   }
-
-  // ── 3. Base text in orange ──
-  mhCtx.font         = MH_FONT;
-  mhCtx.fillStyle    = MH_COLOR;
-  mhCtx.textBaseline = 'middle';
-  mhCtx.fillText(MH_TEXT, mhTextLeft, Y);
-
-  // ── 4. Gradient stripe clipped to text silhouette (offscreen canvas) ──
+  mhCtx.font = MH_FONT; mhCtx.fillStyle = MH_COLOR;
+  mhCtx.textBaseline = 'middle'; mhCtx.fillText(MH_TEXT, mhTextLeft, Y);
   mhTmpCtx.clearRect(0, 0, W, H);
-
   const grad = mhTmpCtx.createLinearGradient(gx0, 0, gx1, 0);
   grad.addColorStop(0,    'rgba(247,225,102,0)');
   grad.addColorStop(0.14, '#F7E166');
@@ -776,40 +825,30 @@ function mhRender(gradW, loopW) {
   grad.addColorStop(0.66, '#50DEFE');
   grad.addColorStop(0.86, '#F7E166');
   grad.addColorStop(1,    'rgba(247,225,102,0)');
-
-  mhTmpCtx.fillStyle = grad;
-  mhTmpCtx.fillRect(0, 0, W, H);
-
+  mhTmpCtx.fillStyle = grad; mhTmpCtx.fillRect(0, 0, W, H);
   mhTmpCtx.globalCompositeOperation = 'destination-in';
-  mhTmpCtx.font         = MH_FONT;
-  mhTmpCtx.fillStyle    = '#ffffff';
-  mhTmpCtx.textBaseline = 'middle';
-  mhTmpCtx.fillText(MH_TEXT, mhTextLeft, Y);
+  mhTmpCtx.font = MH_FONT; mhTmpCtx.fillStyle = '#ffffff';
+  mhTmpCtx.textBaseline = 'middle'; mhTmpCtx.fillText(MH_TEXT, mhTextLeft, Y);
   mhTmpCtx.globalCompositeOperation = 'source-over';
-
-  // ── 5. Composite onto main canvas; blur grows with speed ──
   const blur = Math.min(mhExtraSpd * 0.18, 14);
   mhCtx.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : 'none';
-  mhCtx.drawImage(mhTmp, 0, 0);
-  mhCtx.filter = 'none';
+  mhCtx.drawImage(mhTmp, 0, 0); mhCtx.filter = 'none';
 }
 
 
 /* ═══════════════════════════════════════════
    PAGE 5 — STEEL BALL RUN
-   3D text globe — 5 lat bands, cos(ang) per-char warp,
-   proportional kerning + slight tracking
+   3D text globe — 5 lat bands, per-char sphere-surface warp
    bg #7CBD5C · text #FFF77B · font Prata
 ═══════════════════════════════════════════ */
 const SBR_BG         = '#7CBD5C';
 const SBR_COLOR      = '#FFF77B';
 const SBR_TEXT_UNIT  = 'STEEL BALL RUN ';
-const SBR_FONT_PT    = 74;       // base pt; perspective-scaled per char
-const SBR_LATS       = 5;        // exactly 5 latitude bands
-const SBR_KERN       = 1.10;     // tracking: 1.0 = tight, 1.10 = 10% wider
+const SBR_LATS       = 5;
+const SBR_KERN       = 1.10;
 const SBR_R_FACTOR   = 0.38;
 const SBR_FOV_F      = 3.2;
-const SBR_SHEAR_K    = 0.40;     // sphere-surface trapezoid shear (×cosAng)
+const SBR_SHEAR_K    = 0.40;
 const SBR_BASE_ROT   = 0.0028;
 const SBR_ACCEL      = 0.00055;
 const SBR_MAX_EXTRA  = 0.10;
@@ -821,9 +860,9 @@ let sbrCanvas, sbrCtx;
 let sbrRotY       = 0;
 let sbrExtraSpd   = 0;
 let sbrMouseDown  = false;
-let sbrCharWidths = null;   // glyph → measured px width at SBR_FONT_PT
-let sbrTextUnitW  = 0;      // raw total width of one SBR_TEXT_UNIT
-let sbrUnitEff    = 0;      // kerning-adjusted effective width (×SBR_KERN)
+let sbrCharWidths = null;
+let sbrTextUnitW  = 0;
+let sbrUnitEff    = 0;
 
 function initSBR() {
   if (sbrStarted) return; sbrStarted = true;
@@ -831,39 +870,37 @@ function initSBR() {
   sbrCtx    = sbrCanvas.getContext('2d');
   sbrCanvas.width  = window.innerWidth;
   sbrCanvas.height = window.innerHeight;
-
   document.fonts.ready.then(() => {
-    sbrCtx.font   = SBR_FONT_PT + 'pt Prata';
+    const basePt = dynFontPt(74, 14);
+    sbrCtx.font   = basePt + 'pt Prata';
     sbrCharWidths = {};
     sbrTextUnitW  = 0;
     for (const ch of SBR_TEXT_UNIT) {
-      if (!(ch in sbrCharWidths)) {
-        sbrCharWidths[ch] = sbrCtx.measureText(ch).width;
-      }
+      if (!(ch in sbrCharWidths)) sbrCharWidths[ch] = sbrCtx.measureText(ch).width;
       sbrTextUnitW += sbrCharWidths[ch];
     }
-    sbrUnitEff = sbrTextUnitW * SBR_KERN;  // kerning-expanded total
+    sbrUnitEff = sbrTextUnitW * SBR_KERN;
     requestAnimationFrame(sbrLoop);
   });
-
-  sbrCanvas.addEventListener('mousedown', () => { sbrMouseDown = true;  sfx.p5.play().catch(()=>{}); });
-  sbrCanvas.addEventListener('mouseup',   () => { sbrMouseDown = false; sfx.p5.pause(); sfx.p5.currentTime = 0; });
-  sbrCanvas.addEventListener('mouseleave',() => { sbrMouseDown = false; sfx.p5.pause(); sfx.p5.currentTime = 0; });
+  function sbrDown() { sbrMouseDown = true;  sfx.p5.play().catch(()=>{}); }
+  function sbrUp()   { sbrMouseDown = false; sfx.p5.pause(); sfx.p5.currentTime = 0; }
+  sbrCanvas.addEventListener('mousedown',  sbrDown);
+  sbrCanvas.addEventListener('mouseup',    sbrUp);
+  sbrCanvas.addEventListener('mouseleave', sbrUp);
+  sbrCanvas.addEventListener('touchstart', e => { e.preventDefault(); sbrDown(); }, { passive: false });
+  sbrCanvas.addEventListener('touchend',   e => { e.preventDefault(); sbrUp();   }, { passive: false });
 }
 
 function sbrLoop() {
   if (!sbrStarted) { requestAnimationFrame(sbrLoop); return; }
-
   if (sbrMouseDown) {
     sbrExtraSpd = Math.min(sbrExtraSpd + SBR_ACCEL, SBR_MAX_EXTRA);
   } else {
     sbrExtraSpd *= SBR_ROT_DECEL;
     if (sbrExtraSpd < 0.000025) sbrExtraSpd = 0;
   }
-
   sbrRotY += SBR_BASE_ROT + sbrExtraSpd;
   if (sbrRotY >= Math.PI * 2) sbrRotY -= Math.PI * 2;
-
   sbrRender();
   requestAnimationFrame(sbrLoop);
 }
@@ -874,23 +911,19 @@ function sbrRender() {
   const cx = W / 2, cy = H / 2;
   const R   = Math.min(W, H) * SBR_R_FACTOR;
   const FOV = R * SBR_FOV_F;
-  const glowT    = Math.min(sbrExtraSpd / SBR_MAX_EXTRA, 1);
-  const glowBlur = glowT * SBR_MAX_GLOW;
+  const basePt    = dynFontPt(74, 14);   // re-computed each frame (cheap)
+  const glowT     = Math.min(sbrExtraSpd / SBR_MAX_EXTRA, 1);
+  const glowBlur  = glowT * SBR_MAX_GLOW;
 
-  // ── 1. Page background ──
-  sbrCtx.fillStyle = SBR_BG;
-  sbrCtx.fillRect(0, 0, W, H);
+  sbrCtx.fillStyle = SBR_BG; sbrCtx.fillRect(0, 0, W, H);
 
-  // ── 2. Build character list ──
-  //   5 bands spaced equally in SCREEN-Y.
-  //   Each char stores cosAng (horizontal warp) and sinLat (vertical shear).
   const charList = [];
-  const Y_SPAN   = 0.72;  // ±72% of R in screen space — tighter than 0.88 but sphere-safe
+  const Y_SPAN   = 0.72;
 
   for (let li = 0; li < SBR_LATS; li++) {
     const t      = li / (SBR_LATS - 1);
-    const yFrac  = -Y_SPAN + t * 2 * Y_SPAN;          // −0.72 … +0.72
-    const lat    = Math.asin(yFrac);                    // equal screen-Y spacing
+    const yFrac  = -Y_SPAN + t * 2 * Y_SPAN;
+    const lat    = Math.asin(yFrac);
     const cosLat = Math.cos(lat);
     const sinLat = Math.sin(lat);
     const latR   = R * cosLat;
@@ -903,21 +936,19 @@ function sbrRender() {
     for (let ri = 0; ri < nReps; ri++) {
       let cumW = 0;
       for (const ch of SBR_TEXT_UNIT) {
-        const cw     = sbrCharWidths[ch];
-        const slotW  = cw * SBR_KERN;                  // kerning-expanded slot
-        const frac   = (cumW + slotW * 0.5) / sbrUnitEff;
-        const lon    = ri * repAngle + frac * repAngle;
-        const ang    = lon + sbrRotY;
+        const cw    = sbrCharWidths[ch];
+        const slotW = cw * SBR_KERN;
+        const frac  = (cumW + slotW * 0.5) / sbrUnitEff;
+        const lon   = ri * repAngle + frac * repAngle;
+        const ang   = lon + sbrRotY;
 
         const x3d = latR * Math.sin(ang);
         const y3d = R    * sinLat;
         const z3d = latR * Math.cos(ang);
 
-        const psc    = FOV / (FOV - z3d);
-        const x2d    = cx + x3d * psc;
-        const y2d    = cy - y3d * psc;
-
-        // cosAng: horizontal warp (1 = facing viewer, 0 = edge-on)
+        const psc  = FOV / (FOV - z3d);
+        const x2d  = cx + x3d * psc;
+        const y2d  = cy - y3d * psc;
         const cosAng = Math.max(0.01, z3d / latR);
 
         charList.push({ ch, x2d, y2d, psc, z3d, cosAng, sinLat });
@@ -926,38 +957,25 @@ function sbrRender() {
     }
   }
 
-  // ── 3. Sort back → front ──
   charList.sort((a, b) => a.z3d - b.z3d);
 
-  // ── 4. Draw with per-char sphere-surface warp (no hard circle clip) ──
-  //   Fade chars near the rim so the sphere edge looks clean without a hard clip.
-  const FADE_START = R * 0.08;   // begin fading (front hemisphere only)
-  const FADE_END   = R * 0.24;   // fully opaque past this depth
+  const FADE_START = R * 0.08;
+  const FADE_END   = R * 0.24;
 
   for (const c of charList) {
-    if (c.z3d < FADE_START) continue;   // back-face & rim → skip
-
+    if (c.z3d < FADE_START) continue;
     const alpha  = Math.min(1, (c.z3d - FADE_START) / (FADE_END - FADE_START));
-    const fontPt = Math.round(SBR_FONT_PT * c.psc);
+    const fontPt = Math.round(basePt * c.psc);
 
     sbrCtx.save();
     sbrCtx.translate(c.x2d, c.y2d);
-    // Horizontal scale (cosAng) + trapezoidal shear scaled by cosAng:
-    //   Top rows (sinLat>0): top of char compresses more than bottom → sphere-mapped look.
-    //   Bottom rows (sinLat<0): inverted taper. cosAng factor ensures side-on chars
-    //   get near-zero shear (they're edge-on and barely visible anyway).
     sbrCtx.transform(c.cosAng, 0, c.sinLat * c.cosAng * SBR_SHEAR_K, 1, 0, 0);
     sbrCtx.globalAlpha  = alpha;
     sbrCtx.font         = `${fontPt}pt Prata`;
     sbrCtx.fillStyle    = SBR_COLOR;
     sbrCtx.textBaseline = 'middle';
     sbrCtx.textAlign    = 'center';
-
-    if (glowBlur > 0.3) {
-      sbrCtx.shadowColor = SBR_COLOR;
-      sbrCtx.shadowBlur  = glowBlur;
-    }
-
+    if (glowBlur > 0.3) { sbrCtx.shadowColor = SBR_COLOR; sbrCtx.shadowBlur = glowBlur; }
     sbrCtx.fillText(c.ch, 0, 0);
     sbrCtx.restore();
   }
@@ -965,13 +983,12 @@ function sbrRender() {
 
 
 /* ═══════════════════════════════════════════
-   CUSTOM CURSOR — white circle, exclusion blend
-   Appears white on dark bg, inverted on light bg, complementary on colour
+   CUSTOM CURSOR — exclusion blend circle
+   Hidden automatically on touch-only devices via CSS
 ═══════════════════════════════════════════ */
 (function () {
   const cur = document.getElementById('custom-cursor');
   let shown = false;
-
   document.addEventListener('mousemove', e => {
     cur.style.left = e.clientX + 'px';
     cur.style.top  = e.clientY + 'px';
