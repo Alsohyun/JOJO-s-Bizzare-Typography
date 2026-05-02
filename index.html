@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JOJO's Bizzare Typography Adventure</title>
+  <style>
+    @font-face {
+      font-family: 'Prata';
+      src: url('Prata-Regular.ttf') format('truetype');
+      font-weight: normal; font-style: normal;
+    }
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a0a; }
+
+    .page { position: fixed; inset: 0; width: 100%; height: 100%; }
+
+    /* ── PAGE 0: MAIN ── */
+    #page-main {
+      background: #0a0a0a;
+      display: flex; align-items: center; justify-content: center; flex-direction: column;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 10;
+    }
+    #page-main.exit { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    .main-title {
+      font-family: 'Prata', serif; font-size: 256pt; line-height: 1;
+      background: linear-gradient(to bottom, #FA83E1, #f9f9f9);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; user-select: none;
+    }
+    .main-subtitle {
+      font-family: 'Prata', serif; font-size: 32pt;
+      color: #f9f9f9; margin-top: 10px; user-select: none;
+    }
+
+    /* ── SHARED CONTINUE BUTTON ── */
+    .tbc-btn {
+      cursor: pointer; background: none; border: none; padding: 0;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .tbc-btn:hover { transform: translateX(8px); }
+    #continueMain {
+      position: fixed; bottom: 36px; right: 48px; z-index: 200; opacity: 0.88;
+    }
+    #continueMain:hover { opacity: 1; }
+    #continueMain.hidden { opacity: 0; pointer-events: none; }
+
+    /* ── PAGE 1: THE WORLD ── */
+    #page-world {
+      overflow: hidden;
+      transform: translateX(100%); opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 5; cursor: crosshair; user-select: none;
+    }
+    #page-world.active    { transform: translateX(0); opacity: 1; }
+    #page-world.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    .world-layer {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; justify-content: center; overflow: hidden;
+    }
+    .normal-layer   { background: #FDF070; }
+    .inverted-layer { background: #8AB70C; clip-path: circle(0px at 50% 50%); }
+    .world-row {
+      font-family: 'Prata', serif; font-size: 30vh; line-height: 1.0;
+      white-space: nowrap; will-change: transform; pointer-events: none;
+    }
+    .normal-layer   .world-row { color: #8AB70C; }
+    .inverted-layer .world-row { color: #FDF070; }
+    #ringCanvas { position: absolute; inset: 0; pointer-events: none; z-index: 30; }
+    #continueWorld {
+      position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.65;
+    }
+    #continueWorld img { filter: invert(1); }
+    #continueWorld:hover { opacity: 0.95; }
+
+    /* ── PAGE 2: KILLER QUEEN ── */
+    #page-kq {
+      transform: translateX(100%); opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 4; user-select: none;
+    }
+    #page-kq.active    { transform: translateX(0); opacity: 1; }
+    #page-kq.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    #kqCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #continueKQ {
+      position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.45;
+    }
+    #continueKQ img { filter: brightness(0); }
+    #continueKQ:hover { opacity: 0.85; }
+
+    /* ── PAGE 3: KING KRIMSON ── */
+    #page-kr {
+      transform: translateX(100%); opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 3; user-select: none;
+    }
+    #page-kr.active    { transform: translateX(0); opacity: 1; }
+    #page-kr.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    #krCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #continueKR {
+      position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
+    }
+    #continueKR:hover { opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <!-- PAGE 0: MAIN -->
+  <div id="page-main" class="page">
+    <div class="main-title">JOJO</div>
+    <div class="main-subtitle">JOJO's Bizzare Typography Adventure</div>
+  </div>
+
+  <!-- PAGE 1: THE WORLD -->
+  <div id="page-world" class="page">
+    <div class="world-layer normal-layer">
+      <div class="world-row" id="r1n"></div>
+      <div class="world-row" id="r2n"></div>
+      <div class="world-row" id="r3n"></div>
+    </div>
+    <div class="world-layer inverted-layer" id="invertedLayer">
+      <div class="world-row" id="r1i"></div>
+      <div class="world-row" id="r2i"></div>
+      <div class="world-row" id="r3i"></div>
+    </div>
+    <canvas id="ringCanvas"></canvas>
+    <button class="tbc-btn" id="continueWorld">
+      <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+    </button>
+  </div>
+
+  <!-- PAGE 2: KILLER QUEEN -->
+  <div id="page-kq" class="page">
+    <canvas id="kqCanvas"></canvas>
+    <button class="tbc-btn" id="continueKQ">
+      <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+    </button>
+  </div>
+
+  <!-- PAGE 3: KING KRIMSON -->
+  <div id="page-kr" class="page">
+    <canvas id="krCanvas"></canvas>
+    <button class="tbc-btn" id="continueKR">
+      <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+    </button>
+  </div>
+
+  <!-- PAGE 0 FIXED CONTINUE BUTTON -->
+  <button class="tbc-btn" id="continueMain">
+    <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+  </button>
+
+<script>
+/* ═══════════════════════════════════════════
+   NAVIGATION  (4 pages: 0=Main 1=World 2=KQ 3=KR)
+═══════════════════════════════════════════ */
+const pageMain  = document.getElementById('page-main');
+const pageWorld = document.getElementById('page-world');
+const pageKQ    = document.getElementById('page-kq');
+const pageKR    = document.getElementById('page-kr');
+const continueMain = document.getElementById('continueMain');
+const pageNodes = [pageMain, pageWorld, pageKQ, pageKR];
+let currentPage = 0;
+
+function navTo(n) {
+  if (n === currentPage || n < 0 || n > 3) return;
+  const prev = currentPage;
+  currentPage = n;
+
+  if (n > prev) {
+    // ── Forward: prev exits LEFT, next enters from RIGHT ──
+    if (prev === 0) { pageMain.classList.add('exit'); continueMain.classList.add('hidden'); }
+    else { pageNodes[prev].classList.remove('active'); pageNodes[prev].classList.add('exit-left'); }
+    pageNodes[n].classList.add('active');
+    if (n === 1 && !worldStarted) initWorld();
+    if (n === 2 && !kqStarted)    initKQ();
+    if (n === 3 && !krStarted)    initKR();
+  } else {
+    // ── Back: prev exits RIGHT (snaps to default), next enters from LEFT ──
+    if (prev === 1) resetWorld();
+    pageNodes[prev].classList.remove('active', 'exit-left'); // → translateX(100%), slides right
+    if (n === 0) { pageMain.classList.remove('exit'); continueMain.classList.remove('hidden'); }
+    else {
+      pageNodes[n].classList.add('active'); // has .exit-left → enters from left ✓
+      setTimeout(() => pageNodes[n].classList.remove('exit-left'), 960);
+    }
+  }
+}
+
+document.getElementById('continueMain').addEventListener('click',  () => navTo(1));
+document.getElementById('continueWorld').addEventListener('click', () => navTo(2));
+document.getElementById('continueKQ').addEventListener('click',    () => navTo(3));
+['continueWorld','continueKQ','continueKR'].forEach(id =>
+  document.getElementById(id).addEventListener('mousedown', e => e.stopPropagation())
+);
+
+document.addEventListener('keydown', e => {
+  if (['ArrowRight','ArrowDown','Space','PageDown'].includes(e.code)) {
+    e.preventDefault(); navTo(currentPage + 1);
+  }
+  if (['ArrowLeft','ArrowUp','PageUp'].includes(e.code)) {
+    e.preventDefault(); navTo(currentPage - 1);
+  }
+});
+let wheelLock = false;
+window.addEventListener('wheel', e => {
+  if (wheelLock) return;
+  wheelLock = true; setTimeout(() => wheelLock = false, 1100);
+  if (e.deltaY > 0 || e.deltaX > 0) navTo(currentPage + 1);
+  else navTo(currentPage - 1);
+}, { passive: true });
+
+
+/* ═══════════════════════════════════════════
+   PAGE 1 — THE WORLD
+═══════════════════════════════════════════ */
+const BASE_SPEEDS = [4.16, 2.6, 5.33];
+const ROW_PHASES  = [0, 0.40, 0.72];
+const DECEL       = 0.93;
+const RIP_SPEED   = 0.048;
+
+const rowsN = ['r1n','r2n','r3n'].map(id => document.getElementById(id));
+const rowsI = ['r1i','r2i','r3i'].map(id => document.getElementById(id));
+const invertedLayer = document.getElementById('invertedLayer');
+const ringCanvas    = document.getElementById('ringCanvas');
+const rCtx          = ringCanvas.getContext('2d');
+
+let worldStarted = false, unitWidth = 0;
+let wOffsets = [0,0,0], wSpeeds = [...BASE_SPEEDS];
+let wState = 'scroll', wMouseDown = false;
+let ripProg = 0, ripDir = 0, maxRadius = 0;
+
+function initRingCanvas() {
+  ringCanvas.width  = window.innerWidth;
+  ringCanvas.height = window.innerHeight;
+  maxRadius = Math.hypot(window.innerWidth/2, window.innerHeight/2) + 60;
+}
+function drawRing(r, op) {
+  rCtx.clearRect(0,0,ringCanvas.width,ringCanvas.height);
+  if (op < 0.01 || r <= 0) return;
+  const cx = ringCanvas.width/2, cy = ringCanvas.height/2;
+  [[140,op*0.18],[52,op*0.85],[16,op]].forEach(([lw,a]) => {
+    rCtx.beginPath(); rCtx.arc(cx,cy,r,0,Math.PI*2);
+    rCtx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`; rCtx.lineWidth = lw; rCtx.stroke();
+  });
+}
+function buildWorldRows() {
+  const UNIT = 'THE WORLD  ';
+  document.fonts.ready.then(() => {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'font-family:Prata,serif;font-size:30vh;white-space:nowrap;position:fixed;visibility:hidden;top:0;left:0;';
+    probe.textContent = UNIT; document.body.appendChild(probe);
+    unitWidth = probe.getBoundingClientRect().width; document.body.removeChild(probe);
+    const n = Math.ceil(window.innerWidth * 7 / unitWidth) + 6;
+    const c = UNIT.repeat(n);
+    [...rowsN,...rowsI].forEach(r => r.textContent = c);
+    wOffsets = ROW_PHASES.map(p => p * unitWidth);
+  });
+}
+function applyWorldRows() {
+  if (!unitWidth) return;
+  for (let i=0;i<3;i++) {
+    const x = ((wOffsets[i] % unitWidth) + unitWidth) % unitWidth;
+    const tx = `translateX(${-x}px)`;
+    rowsN[i].style.transform = tx; rowsI[i].style.transform = tx;
+  }
+}
+function resetWorld() {
+  wState='scroll'; wSpeeds=[...BASE_SPEEDS];
+  wOffsets=ROW_PHASES.map(p=>p*unitWidth);
+  wMouseDown=false; ripProg=0; ripDir=0;
+  invertedLayer.style.clipPath='circle(0px at 50% 50%)';
+  rCtx.clearRect(0,0,ringCanvas.width,ringCanvas.height);
+}
+function worldLoop() {
+  if (wState==='scroll') {
+    for (let i=0;i<3;i++) { wOffsets[i]+=BASE_SPEEDS[i]; if(unitWidth) wOffsets[i]%=unitWidth; }
+  } else if (wState==='decel') {
+    let stop=true;
+    for (let i=0;i<3;i++) {
+      wSpeeds[i]*=DECEL; wOffsets[i]+=wSpeeds[i]; if(unitWidth) wOffsets[i]%=unitWidth;
+      if(wSpeeds[i]>=0.1) stop=false;
+    }
+    if (stop) { wSpeeds.fill(0); wState=wMouseDown?'stopped':'resume'; }
+  } else if (wState==='resume') {
+    let full=true;
+    for (let i=0;i<3;i++) {
+      wSpeeds[i]=Math.min(wSpeeds[i]+0.08,BASE_SPEEDS[i]);
+      wOffsets[i]+=wSpeeds[i]; if(unitWidth) wOffsets[i]%=unitWidth;
+      if(wSpeeds[i]<BASE_SPEEDS[i]) full=false;
+    }
+    if (full) { wSpeeds=[...BASE_SPEEDS]; wState='scroll'; }
+  }
+  if (ripDir!==0) {
+    ripProg=Math.max(0,Math.min(1,ripProg+RIP_SPEED*ripDir));
+    const r=ripProg*maxRadius;
+    invertedLayer.style.clipPath=`circle(${r.toFixed(1)}px at 50% 50%)`;
+    let op=1;
+    if(ripProg>0.86) op=(1-ripProg)/0.14; else if(ripProg<0.08) op=ripProg/0.08;
+    drawRing(r,op);
+    if (ripDir===1&&ripProg>=1) { ripDir=0; rCtx.clearRect(0,0,ringCanvas.width,ringCanvas.height); }
+    else if (ripDir===-1&&ripProg<=0) {
+      ripDir=0; invertedLayer.style.clipPath='circle(0px at 50% 50%)';
+      rCtx.clearRect(0,0,ringCanvas.width,ringCanvas.height);
+      if(wState==='stopped'){wState='resume';wSpeeds.fill(0);}
+    }
+  }
+  applyWorldRows();
+  requestAnimationFrame(worldLoop);
+}
+function initWorld() {
+  worldStarted=true; initRingCanvas(); buildWorldRows(); requestAnimationFrame(worldLoop);
+}
+pageWorld.addEventListener('mousedown',()=>{
+  wMouseDown=true;
+  if(wState==='scroll'||wState==='resume'){
+    if(wState==='scroll') wSpeeds=[...BASE_SPEEDS];
+    wState='decel'; ripDir=1; ripProg=0;
+  }
+});
+pageWorld.addEventListener('mouseup',wRelease);
+pageWorld.addEventListener('mouseleave',()=>{if(wMouseDown)wRelease();});
+function wRelease(){
+  if(!wMouseDown) return; wMouseDown=false;
+  if(ripDir===1){ ripDir=-1; if(wState==='decel')wState='resume'; }
+  else if(ripDir===0&&wState==='stopped'){ ripDir=-1; ripProg=1; }
+  else if(wState==='decel'){ wState='resume'; }
+}
+window.addEventListener('resize',()=>{
+  ringCanvas.width=window.innerWidth; ringCanvas.height=window.innerHeight;
+  maxRadius=Math.hypot(window.innerWidth/2,window.innerHeight/2)+60;
+});
+
+
+/* ═══════════════════════════════════════════
+   PAGE 2 — KILLER QUEEN
+   Two-phase explosion: fly (friction only) → return (soft spring)
+   Larger blast, 60% slower overall
+═══════════════════════════════════════════ */
+const KQ_WORDS   = ['KILLER','QUEEN','BITES','THE','DUST'];
+const KQ_FONT    = '256pt Prata';
+const KQ_COLOR   = '#77159C';
+const KQ_BG      = '#F9F9F9';
+const KQ_LINE_H  = 430;
+const KQ_CYCLE_H = KQ_WORDS.length * KQ_LINE_H;
+const KQ_SCROLL  = 2.0;
+
+// Explosion physics (two-phase)
+const FLY_FRIC   = 0.91;   // per-frame velocity retention in fly phase
+const FLY_STOP   = 1.2;    // px/frame threshold → switch to spring return
+const SP_K       = 0.045;  // spring constant (soft = slow return)
+const SP_DAMP    = 0.88;   // spring damping
+const IMP_MAX    = 85;     // max impulse at click centre (px/frame)
+const IMP_DECAY  = 420;    // exponential decay radius (px)
+
+let kqStarted = false, kqCanvas, kqCtx;
+let kqScrollY = 0, kqCharData = null;
+// State per (wordIdx, charIdx): {ox, oy, vx, vy, phase: 'idle'|'fly'|'return'}
+let kqExpState = KQ_WORDS.map(w => Array.from(w).map(()=>({ox:0,oy:0,vx:0,vy:0,phase:'idle'})));
+
+function initKQ() {
+  if (kqStarted) return; kqStarted=true;
+  kqCanvas=document.getElementById('kqCanvas'); kqCtx=kqCanvas.getContext('2d');
+  kqCanvas.width=window.innerWidth; kqCanvas.height=window.innerHeight;
+  document.fonts.ready.then(()=>{ measureKQ(); requestAnimationFrame(kqLoop); });
+  kqCanvas.addEventListener('click', kqClick);
+}
+function measureKQ() {
+  kqCtx.font=KQ_FONT;
+  const cx=kqCanvas.width/2;
+  kqCharData=KQ_WORDS.map(word=>{
+    const wordW=kqCtx.measureText(word).width;
+    let x=cx-wordW/2;
+    const chars=[];
+    for(const ch of word){ const w=kqCtx.measureText(ch).width; chars.push({ch,leftX:x,w}); x+=w; }
+    return {word,chars};
+  });
+}
+function kqLoop() {
+  if(!kqStarted){requestAnimationFrame(kqLoop);return;}
+  kqScrollY+=KQ_SCROLL; if(kqScrollY>=KQ_CYCLE_H) kqScrollY-=KQ_CYCLE_H;
+  const W=kqCanvas.width, H=kqCanvas.height;
+
+  // ── Physics (once per char per frame) ──
+  for(let i=0;i<KQ_WORDS.length;i++){
+    for(const st of kqExpState[i]){
+      if(st.phase==='idle') continue;
+      if(st.phase==='fly'){
+        st.vx*=FLY_FRIC; st.vy*=FLY_FRIC;
+        st.ox+=st.vx; st.oy+=st.vy;
+        if(Math.abs(st.vx)+Math.abs(st.vy)<FLY_STOP){ st.phase='return'; st.vx=0; st.vy=0; }
+      } else {
+        st.vx+=-SP_K*st.ox; st.vy+=-SP_K*st.oy;
+        st.vx*=SP_DAMP; st.vy*=SP_DAMP;
+        st.ox+=st.vx; st.oy+=st.vy;
+        if(Math.abs(st.ox)<0.08&&Math.abs(st.oy)<0.08&&Math.abs(st.vx)<0.08&&Math.abs(st.vy)<0.08){
+          st.ox=0;st.oy=0;st.vx=0;st.vy=0;st.phase='idle';
+        }
+      }
+    }
+  }
+
+  // ── Draw ──
+  kqCtx.fillStyle=KQ_BG; kqCtx.fillRect(0,0,W,H);
+  kqCtx.font=KQ_FONT; kqCtx.fillStyle=KQ_COLOR; kqCtx.textBaseline='middle';
+  const scrolled=kqScrollY;
+  for(let i=0;i<KQ_WORDS.length;i++){
+    const {chars}=kqCharData[i], exp=kqExpState[i];
+    for(let rep=-1;rep<=1;rep++){
+      const sy=i*KQ_LINE_H-scrolled+rep*KQ_CYCLE_H;
+      if(sy<-KQ_LINE_H||sy>H+KQ_LINE_H) continue;
+      for(let j=0;j<chars.length;j++){
+        kqCtx.fillText(chars[j].ch, chars[j].leftX+exp[j].ox, sy+exp[j].oy);
+      }
+    }
+  }
+  requestAnimationFrame(kqLoop);
+}
+function kqClick(e){
+  if(currentPage!==2||!kqCharData) return;
+  const rect=kqCanvas.getBoundingClientRect();
+  const cx=e.clientX-rect.left, cy=e.clientY-rect.top;
+  const H=kqCanvas.height, scrolled=kqScrollY;
+  for(let i=0;i<KQ_WORDS.length;i++){
+    const {chars}=kqCharData[i], exp=kqExpState[i];
+    for(let rep=-1;rep<=1;rep++){
+      const sy=i*KQ_LINE_H-scrolled+rep*KQ_CYCLE_H;
+      if(sy<-KQ_LINE_H||sy>H+KQ_LINE_H) continue;
+      for(let j=0;j<chars.length;j++){
+        const st=exp[j];
+        const sx=chars[j].leftX+chars[j].w/2+st.ox, charY=sy+st.oy;
+        const dx=sx-cx, dy=charY-cy;
+        const dist=Math.sqrt(dx*dx+dy*dy)||1;
+        // Large impulse with exponential fall-off → chars scatter far across screen
+        const imp=IMP_MAX*Math.exp(-dist/IMP_DECAY);
+        // Add random perturbation for chars at near-zero distance
+        const nx=dist>2?dx/dist:(Math.random()-0.5)*2;
+        const ny=dist>2?dy/dist:(Math.random()-0.5)*2;
+        st.vx+=nx*imp; st.vy+=ny*imp;
+        st.phase='fly';
+      }
+    }
+  }
+}
+
+
+/* ═══════════════════════════════════════════
+   PAGE 3 — KING KRIMSON
+   Horizontal marquee, click erases 3 nearest chars for 1.5s
+═══════════════════════════════════════════ */
+const KR_TEXT  = 'KING KRIMSON  EPITAPH  ';
+const KR_FONT  = '128pt Prata';
+const KR_COLOR = '#FF93BA';
+const KR_BG    = '#CB2A53';
+const KR_SPEED = 2.2; // px/frame right→left
+
+let krStarted = false, krCanvas, krCtx;
+let krScrollX  = 0, krUnitW = 0;
+let krChars    = []; // [{ch, relX, w}]
+let krHidden   = new Set();   // char indices currently invisible
+let krTimers   = new Map();   // char index → timeout id
+
+function initKR() {
+  if (krStarted) return; krStarted=true;
+  krCanvas=document.getElementById('krCanvas'); krCtx=krCanvas.getContext('2d');
+  krCanvas.width=window.innerWidth; krCanvas.height=window.innerHeight;
+  document.fonts.ready.then(()=>{ measureKR(); requestAnimationFrame(krLoop); });
+  krCanvas.addEventListener('click', krClick);
+}
+function measureKR() {
+  krCtx.font=KR_FONT;
+  let x=0; krChars=[];
+  for(const ch of KR_TEXT){ const w=krCtx.measureText(ch).width; krChars.push({ch,relX:x,w}); x+=w; }
+  krUnitW=x;
+}
+function krLoop() {
+  if(!krStarted){requestAnimationFrame(krLoop);return;}
+  krScrollX+=KR_SPEED; if(krScrollX>=krUnitW) krScrollX-=krUnitW;
+  const W=krCanvas.width, H=krCanvas.height, Y=H/2;
+  krCtx.fillStyle=KR_BG; krCtx.fillRect(0,0,W,H);
+  krCtx.font=KR_FONT; krCtx.fillStyle=KR_COLOR; krCtx.textBaseline='middle';
+  const scrolled=krScrollX;
+  for(let rep=-1;rep<=2;rep++){
+    const baseX=rep*krUnitW-scrolled;
+    for(let i=0;i<krChars.length;i++){
+      if(krHidden.has(i)) continue; // instantly erased
+      const {ch,relX}=krChars[i];
+      const sx=baseX+relX;
+      if(sx<-400||sx>W+400) continue;
+      krCtx.fillText(ch,sx,Y);
+    }
+  }
+  requestAnimationFrame(krLoop);
+}
+function krClick(e){
+  if(currentPage!==3||!krChars.length) return;
+  const rect=krCanvas.getBoundingClientRect();
+  const cx=e.clientX-rect.left;
+  const W=krCanvas.width, scrolled=krScrollX;
+
+  // Gather all visible non-space chars with their screen X centre
+  const cands=[];
+  for(let rep=-1;rep<=2;rep++){
+    const baseX=rep*krUnitW-scrolled;
+    for(let i=0;i<krChars.length;i++){
+      const {ch,relX,w}=krChars[i];
+      if(ch===' ') continue;
+      const sx=baseX+relX+w/2;
+      if(sx<-w||sx>W+w) continue;
+      cands.push({idx:i, dist:Math.abs(sx-cx)});
+    }
+  }
+  // Pick 3 closest unique indices
+  cands.sort((a,b)=>a.dist-b.dist);
+  const picked=new Set();
+  for(const c of cands){ if(picked.size>=3) break; picked.add(c.idx); }
+
+  // Instant hide → reappear after 1.5s (no fade)
+  for(const idx of picked){
+    krHidden.add(idx);
+    if(krTimers.has(idx)) clearTimeout(krTimers.get(idx));
+    const t=setTimeout(()=>{ krHidden.delete(idx); krTimers.delete(idx); },1500);
+    krTimers.set(idx,t);
+  }
+}
+</script>
+</body>
+</html>
