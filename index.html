@@ -102,6 +102,36 @@
       position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
     }
     #continueKR:hover { opacity: 1; }
+
+    /* ── PAGE 4: MADE IN HEAVEN ── */
+    #page-mh {
+      background: #492788;
+      transform: translateX(100%); opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 2; user-select: none;
+    }
+    #page-mh.active    { transform: translateX(0); opacity: 1; }
+    #page-mh.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    #mhCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #continueMH {
+      position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
+    }
+    #continueMH:hover { opacity: 1; }
+
+    /* ── PAGE 5: STEEL BALL RUN ── */
+    #page-sbr {
+      background: #7CBD5C;
+      transform: translateX(100%); opacity: 0;
+      transition: transform 0.9s cubic-bezier(0.77,0,0.175,1), opacity 0.9s ease;
+      z-index: 1; user-select: none;
+    }
+    #page-sbr.active    { transform: translateX(0); opacity: 1; }
+    #page-sbr.exit-left { transform: translateX(-100%); opacity: 0; pointer-events: none; }
+    #sbrCanvas { position: absolute; inset: 0; cursor: crosshair; }
+    #continueSBR {
+      position: absolute; bottom: 36px; right: 48px; z-index: 50; opacity: 0.7;
+    }
+    #continueSBR:hover { opacity: 1; }
   </style>
 </head>
 <body>
@@ -146,6 +176,22 @@
     </button>
   </div>
 
+  <!-- PAGE 4: MADE IN HEAVEN -->
+  <div id="page-mh" class="page">
+    <canvas id="mhCanvas"></canvas>
+    <button class="tbc-btn" id="continueMH">
+      <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+    </button>
+  </div>
+
+  <!-- PAGE 5: STEEL BALL RUN -->
+  <div id="page-sbr" class="page">
+    <canvas id="sbrCanvas"></canvas>
+    <button class="tbc-btn" id="continueSBR">
+      <img src="continue.svg" width="249" height="48" alt="To Be Continued">
+    </button>
+  </div>
+
   <!-- PAGE 0 FIXED CONTINUE BUTTON -->
   <button class="tbc-btn" id="continueMain">
     <img src="continue.svg" width="249" height="48" alt="To Be Continued">
@@ -153,18 +199,20 @@
 
 <script>
 /* ═══════════════════════════════════════════
-   NAVIGATION  (4 pages: 0=Main 1=World 2=KQ 3=KR)
+   NAVIGATION  (5 pages: 0=Main 1=World 2=KQ 3=KR 4=MH)
 ═══════════════════════════════════════════ */
 const pageMain  = document.getElementById('page-main');
 const pageWorld = document.getElementById('page-world');
 const pageKQ    = document.getElementById('page-kq');
 const pageKR    = document.getElementById('page-kr');
+const pageMH    = document.getElementById('page-mh');
+const pageSBR   = document.getElementById('page-sbr');
 const continueMain = document.getElementById('continueMain');
-const pageNodes = [pageMain, pageWorld, pageKQ, pageKR];
+const pageNodes = [pageMain, pageWorld, pageKQ, pageKR, pageMH, pageSBR];
 let currentPage = 0;
 
 function navTo(n) {
-  if (n === currentPage || n < 0 || n > 3) return;
+  if (n === currentPage || n < 0 || n > 5) return;
   const prev = currentPage;
   currentPage = n;
 
@@ -176,13 +224,15 @@ function navTo(n) {
     if (n === 1 && !worldStarted) initWorld();
     if (n === 2 && !kqStarted)    initKQ();
     if (n === 3 && !krStarted)    initKR();
+    if (n === 4 && !mhStarted)    initMH();
+    if (n === 5 && !sbrStarted)   initSBR();
   } else {
-    // ── Back: prev exits RIGHT (snaps to default), next enters from LEFT ──
+    // ── Back: prev exits RIGHT, next enters from LEFT ──
     if (prev === 1) resetWorld();
-    pageNodes[prev].classList.remove('active', 'exit-left'); // → translateX(100%), slides right
+    pageNodes[prev].classList.remove('active', 'exit-left');
     if (n === 0) { pageMain.classList.remove('exit'); continueMain.classList.remove('hidden'); }
     else {
-      pageNodes[n].classList.add('active'); // has .exit-left → enters from left ✓
+      pageNodes[n].classList.add('active');
       setTimeout(() => pageNodes[n].classList.remove('exit-left'), 960);
     }
   }
@@ -191,7 +241,9 @@ function navTo(n) {
 document.getElementById('continueMain').addEventListener('click',  () => navTo(1));
 document.getElementById('continueWorld').addEventListener('click', () => navTo(2));
 document.getElementById('continueKQ').addEventListener('click',    () => navTo(3));
-['continueWorld','continueKQ','continueKR'].forEach(id =>
+document.getElementById('continueKR').addEventListener('click',    () => navTo(4));
+document.getElementById('continueMH').addEventListener('click',    () => navTo(5));
+['continueWorld','continueKQ','continueKR','continueMH','continueSBR'].forEach(id =>
   document.getElementById(id).addEventListener('mousedown', e => e.stopPropagation())
 );
 
@@ -523,6 +575,317 @@ function krClick(e){
     const t=setTimeout(()=>{ krHidden.delete(idx); krTimers.delete(idx); },1500);
     krTimers.set(idx,t);
   }
+}
+
+
+/* ═══════════════════════════════════════════
+   PAGE 4 — MADE IN HEAVEN
+   Mouse hold → gradient wipe accelerates through text
+   Colors: bg #492788 · text #EF861B · gradient F7E166→50DEFE→ffffff→50DEFE→F7E166
+═══════════════════════════════════════════ */
+const MH_TEXT       = 'MADE IN HEAVEN';
+const MH_FONT       = '128pt Prata';
+const MH_COLOR      = '#EF861B';
+const MH_BG         = '#492788';
+const MH_BASE_SPEED = 2.2;   // px/frame at rest
+const MH_ACCEL      = 0.57;  // speed added per frame while held (50% faster than before)
+const MH_MAX_EXTRA  = 92;    // max bonus speed cap
+const MH_DECEL      = 0.93;  // multiplier per frame on release
+
+let mhStarted   = false;
+let mhCanvas, mhCtx, mhTmp, mhTmpCtx;
+let mhWipeOff   = 0;     // monotonically increasing wipe position offset
+let mhExtraSpd  = 0;     // bonus speed from holding mouse
+let mhMouseDown = false;
+let mhTextLeft  = 0;     // canvas-space x where text begins
+let mhTextW     = 0;     // pixel width of rendered text
+
+function initMH() {
+  if (mhStarted) return; mhStarted = true;
+  mhCanvas = document.getElementById('mhCanvas');
+  mhCtx    = mhCanvas.getContext('2d');
+  mhCanvas.width  = window.innerWidth;
+  mhCanvas.height = window.innerHeight;
+
+  // Offscreen canvas reused every frame (avoids per-frame allocation)
+  mhTmp        = document.createElement('canvas');
+  mhTmp.width  = mhCanvas.width;
+  mhTmp.height = mhCanvas.height;
+  mhTmpCtx     = mhTmp.getContext('2d');
+
+  document.fonts.ready.then(() => {
+    mhCtx.font  = MH_FONT;
+    mhTextW     = mhCtx.measureText(MH_TEXT).width;
+    mhTextLeft  = (mhCanvas.width - mhTextW) / 2;
+    requestAnimationFrame(mhLoop);
+  });
+
+  mhCanvas.addEventListener('mousedown', () => { mhMouseDown = true; });
+  mhCanvas.addEventListener('mouseup',   () => { mhMouseDown = false; });
+  mhCanvas.addEventListener('mouseleave',() => { mhMouseDown = false; });
+}
+
+function mhLoop() {
+  if (!mhStarted) { requestAnimationFrame(mhLoop); return; }
+
+  // Accelerate while held, decelerate on release
+  if (mhMouseDown) {
+    mhExtraSpd = Math.min(mhExtraSpd + MH_ACCEL, MH_MAX_EXTRA);
+  } else {
+    mhExtraSpd *= MH_DECEL;
+    if (mhExtraSpd < 0.05) mhExtraSpd = 0;
+  }
+
+  const speed = MH_BASE_SPEED + mhExtraSpd;
+  // Stripe widens as speed rises — feels more smeared/blurry at high velocity
+  const gradW = 260 + mhExtraSpd * 3.6;
+  const loopW = mhTextW + gradW;  // seamless loop span
+  mhWipeOff  += speed;
+
+  mhRender(gradW, loopW);
+  requestAnimationFrame(mhLoop);
+}
+
+function mhRender(gradW, loopW) {
+  const W = mhCanvas.width, H = mhCanvas.height, Y = H / 2;
+
+  // ── 1. Purple background (always, idle base) ──
+  mhCtx.fillStyle = MH_BG;
+  mhCtx.fillRect(0, 0, W, H);
+
+  // Gradient center: left → right
+  const gCenter = mhTextLeft - gradW / 2 + (mhWipeOff % loopW);
+  const gx0 = gCenter - gradW / 2;
+  const gx1 = gCenter + gradW / 2;
+
+  // ── 2. Background gradient — ONE smooth sweep per cycle, left → right ──
+  // bgCenter enters from off-screen-left, crosses the canvas, exits off-screen-right.
+  // bgHalfW is half of the gradient stripe width; sweepSpan ensures one full pass.
+  const bgAlpha = Math.min(mhExtraSpd / MH_MAX_EXTRA, 1);
+  if (bgAlpha > 0.01) {
+    const bgHalfW    = W * 0.9;                          // wide so it always covers canvas
+    const bgProgress = (mhWipeOff % loopW) / loopW;      // 0 → 1 per text cycle
+    const bgCenter   = -bgHalfW + bgProgress * (W + 2 * bgHalfW); // off-left → off-right
+    const bgGrad     = mhCtx.createLinearGradient(bgCenter - bgHalfW, 0, bgCenter + bgHalfW, 0);
+    bgGrad.addColorStop(0,    'rgba(247,225,102,0)');
+    bgGrad.addColorStop(0.18, '#F7E166');
+    bgGrad.addColorStop(0.36, '#50DEFE');
+    bgGrad.addColorStop(0.50, '#ffffff');
+    bgGrad.addColorStop(0.64, '#50DEFE');
+    bgGrad.addColorStop(0.82, '#F7E166');
+    bgGrad.addColorStop(1,    'rgba(247,225,102,0)');
+    mhCtx.save();
+    mhCtx.globalAlpha = bgAlpha;
+    mhCtx.fillStyle   = bgGrad;
+    mhCtx.fillRect(0, 0, W, H);
+    mhCtx.restore();
+  }
+
+  // ── 3. Base text in orange ──
+  mhCtx.font         = MH_FONT;
+  mhCtx.fillStyle    = MH_COLOR;
+  mhCtx.textBaseline = 'middle';
+  mhCtx.fillText(MH_TEXT, mhTextLeft, Y);
+
+  // ── 4. Gradient stripe clipped to text silhouette (offscreen canvas) ──
+  mhTmpCtx.clearRect(0, 0, W, H);
+
+  const grad = mhTmpCtx.createLinearGradient(gx0, 0, gx1, 0);
+  grad.addColorStop(0,    'rgba(247,225,102,0)');
+  grad.addColorStop(0.14, '#F7E166');
+  grad.addColorStop(0.34, '#50DEFE');
+  grad.addColorStop(0.50, '#ffffff');
+  grad.addColorStop(0.66, '#50DEFE');
+  grad.addColorStop(0.86, '#F7E166');
+  grad.addColorStop(1,    'rgba(247,225,102,0)');
+
+  mhTmpCtx.fillStyle = grad;
+  mhTmpCtx.fillRect(0, 0, W, H);
+
+  mhTmpCtx.globalCompositeOperation = 'destination-in';
+  mhTmpCtx.font         = MH_FONT;
+  mhTmpCtx.fillStyle    = '#ffffff';
+  mhTmpCtx.textBaseline = 'middle';
+  mhTmpCtx.fillText(MH_TEXT, mhTextLeft, Y);
+  mhTmpCtx.globalCompositeOperation = 'source-over';
+
+  // ── 5. Composite onto main canvas; blur grows with speed ──
+  const blur = Math.min(mhExtraSpd * 0.18, 14);
+  mhCtx.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : 'none';
+  mhCtx.drawImage(mhTmp, 0, 0);
+  mhCtx.filter = 'none';
+}
+
+
+/* ═══════════════════════════════════════════
+   PAGE 5 — STEEL BALL RUN
+   3D text globe — 5 lat bands, cos(ang) per-char warp,
+   proportional kerning + slight tracking
+   bg #7CBD5C · text #FFF77B · font Prata
+═══════════════════════════════════════════ */
+const SBR_BG         = '#7CBD5C';
+const SBR_COLOR      = '#FFF77B';
+const SBR_TEXT_UNIT  = 'STEEL BALL RUN ';
+const SBR_FONT_PT    = 64;       // base pt; perspective-scaled per char
+const SBR_LATS       = 5;        // exactly 5 latitude bands
+const SBR_KERN       = 1.10;     // tracking: 1.0 = tight, 1.10 = 10% wider
+const SBR_R_FACTOR   = 0.38;
+const SBR_FOV_F      = 3.2;
+const SBR_BASE_ROT   = 0.0028;
+const SBR_ACCEL      = 0.00055;
+const SBR_MAX_EXTRA  = 0.10;
+const SBR_ROT_DECEL  = 0.93;
+const SBR_MAX_GLOW   = 9;
+
+let sbrStarted    = false;
+let sbrCanvas, sbrCtx;
+let sbrRotY       = 0;
+let sbrExtraSpd   = 0;
+let sbrMouseDown  = false;
+let sbrCharWidths = null;   // glyph → measured px width at SBR_FONT_PT
+let sbrTextUnitW  = 0;      // raw total width of one SBR_TEXT_UNIT
+let sbrUnitEff    = 0;      // kerning-adjusted effective width (×SBR_KERN)
+
+function initSBR() {
+  if (sbrStarted) return; sbrStarted = true;
+  sbrCanvas = document.getElementById('sbrCanvas');
+  sbrCtx    = sbrCanvas.getContext('2d');
+  sbrCanvas.width  = window.innerWidth;
+  sbrCanvas.height = window.innerHeight;
+
+  document.fonts.ready.then(() => {
+    sbrCtx.font   = SBR_FONT_PT + 'pt Prata';
+    sbrCharWidths = {};
+    sbrTextUnitW  = 0;
+    for (const ch of SBR_TEXT_UNIT) {
+      if (!(ch in sbrCharWidths)) {
+        sbrCharWidths[ch] = sbrCtx.measureText(ch).width;
+      }
+      sbrTextUnitW += sbrCharWidths[ch];
+    }
+    sbrUnitEff = sbrTextUnitW * SBR_KERN;  // kerning-expanded total
+    requestAnimationFrame(sbrLoop);
+  });
+
+  sbrCanvas.addEventListener('mousedown', () => { sbrMouseDown = true; });
+  sbrCanvas.addEventListener('mouseup',   () => { sbrMouseDown = false; });
+  sbrCanvas.addEventListener('mouseleave',() => { sbrMouseDown = false; });
+}
+
+function sbrLoop() {
+  if (!sbrStarted) { requestAnimationFrame(sbrLoop); return; }
+
+  if (sbrMouseDown) {
+    sbrExtraSpd = Math.min(sbrExtraSpd + SBR_ACCEL, SBR_MAX_EXTRA);
+  } else {
+    sbrExtraSpd *= SBR_ROT_DECEL;
+    if (sbrExtraSpd < 0.000025) sbrExtraSpd = 0;
+  }
+
+  sbrRotY += SBR_BASE_ROT + sbrExtraSpd;
+  if (sbrRotY >= Math.PI * 2) sbrRotY -= Math.PI * 2;
+
+  sbrRender();
+  requestAnimationFrame(sbrLoop);
+}
+
+function sbrRender() {
+  if (!sbrCharWidths) return;
+  const W = sbrCanvas.width, H = sbrCanvas.height;
+  const cx = W / 2, cy = H / 2;
+  const R   = Math.min(W, H) * SBR_R_FACTOR;
+  const FOV = R * SBR_FOV_F;
+  const glowT    = Math.min(sbrExtraSpd / SBR_MAX_EXTRA, 1);
+  const glowBlur = glowT * SBR_MAX_GLOW;
+
+  // ── 1. Page background ──
+  sbrCtx.fillStyle = SBR_BG;
+  sbrCtx.fillRect(0, 0, W, H);
+
+  // ── 2. Build character list ──
+  //   5 bands spaced equally in SCREEN-Y so each row has the same visual gap.
+  //   Each character stores cosAng = z3d/latR for per-char horizontal warp.
+  const charList = [];
+  const Y_SPAN   = 0.88;  // ±88% of R in screen space → lat ≈ ±61.6°
+
+  for (let li = 0; li < SBR_LATS; li++) {
+    const t      = li / (SBR_LATS - 1);
+    const yFrac  = -Y_SPAN + t * 2 * Y_SPAN;          // −0.88 … +0.88
+    const lat    = Math.asin(yFrac);                    // equal screen-Y spacing
+    const cosLat = Math.cos(lat);
+    const sinLat = Math.sin(lat);
+    const latR   = R * cosLat;
+    if (latR < 4) continue;
+
+    const circ     = 2 * Math.PI * latR;
+    const nReps    = Math.max(1, Math.round(circ / sbrUnitEff));
+    const repAngle = (2 * Math.PI) / nReps;
+
+    for (let ri = 0; ri < nReps; ri++) {
+      let cumW = 0;
+      for (const ch of SBR_TEXT_UNIT) {
+        const cw     = sbrCharWidths[ch];
+        const slotW  = cw * SBR_KERN;                  // kerning-expanded slot
+        const frac   = (cumW + slotW * 0.5) / sbrUnitEff;
+        const lon    = ri * repAngle + frac * repAngle;
+        const ang    = lon + sbrRotY;
+
+        const x3d = latR * Math.sin(ang);
+        const y3d = R    * sinLat;
+        const z3d = latR * Math.cos(ang);
+
+        const psc    = FOV / (FOV - z3d);
+        const x2d    = cx + x3d * psc;
+        const y2d    = cy - y3d * psc;
+
+        // Horizontal warp factor: how much of the char faces the viewer.
+        // At ang=0 (front) → cosAng=1 (full width).
+        // At ang=90° (side) → cosAng≈0 (edge-on, invisible).
+        const cosAng = Math.max(0.01, z3d / latR);
+
+        charList.push({ ch, x2d, y2d, psc, z3d, cosAng });
+        cumW += slotW;
+      }
+    }
+  }
+
+  // ── 3. Sort back → front ──
+  charList.sort((a, b) => a.z3d - b.z3d);
+
+  // ── 4. Clip to sphere, draw with per-char warp ──
+  sbrCtx.save();
+  sbrCtx.beginPath();
+  sbrCtx.arc(cx, cy, R, 0, Math.PI * 2);
+  sbrCtx.clip();
+
+  const FADE_START = -R * 0.07;
+  const FADE_END   =  R * 0.13;
+
+  for (const c of charList) {
+    if (c.z3d < FADE_START) continue;
+
+    const alpha  = Math.min(1, (c.z3d - FADE_START) / (FADE_END - FADE_START));
+    const fontPt = Math.round(SBR_FONT_PT * c.psc);
+
+    sbrCtx.save();
+    sbrCtx.translate(c.x2d, c.y2d);
+    sbrCtx.scale(c.cosAng, 1);    // ← core warp: compress char width by viewing angle
+    sbrCtx.globalAlpha  = alpha;
+    sbrCtx.font         = `${fontPt}pt Prata`;
+    sbrCtx.fillStyle    = SBR_COLOR;
+    sbrCtx.textBaseline = 'middle';
+    sbrCtx.textAlign    = 'center';
+
+    if (glowBlur > 0.3) {
+      sbrCtx.shadowColor = SBR_COLOR;
+      sbrCtx.shadowBlur  = glowBlur;
+    }
+
+    sbrCtx.fillText(c.ch, 0, 0);
+    sbrCtx.restore();
+  }
+
+  sbrCtx.restore();  // remove sphere clip
 }
 </script>
 </body>
