@@ -60,6 +60,7 @@
     }
     .tbc-btn:hover { transform: translateX(8px); }
     .tbc-btn img { max-width: min(249px, 55vw); height: auto; }
+    @media (max-width: 768px) { .tbc-btn img { max-width: min(160px, 36vw); } }
     #continueMain {
       position: fixed; bottom: 36px; right: 48px; z-index: 200; opacity: 0.88;
     }
@@ -82,7 +83,7 @@
     .normal-layer   { background: #FDF070; }
     .inverted-layer { background: #8AB70C; clip-path: circle(0px at 50% 50%); }
     .world-row {
-      font-family: 'Prata', serif; font-size: 30vh; line-height: 1.0;
+      font-family: 'Prata', serif; font-size: 18vh; line-height: 1.0;
       white-space: nowrap; will-change: transform; pointer-events: none;
     }
     .normal-layer   .world-row { color: #8AB70C; }
@@ -168,11 +169,15 @@
       <div class="world-row" id="r1n"></div>
       <div class="world-row" id="r2n"></div>
       <div class="world-row" id="r3n"></div>
+      <div class="world-row" id="r4n"></div>
+      <div class="world-row" id="r5n"></div>
     </div>
     <div class="world-layer inverted-layer" id="invertedLayer">
       <div class="world-row" id="r1i"></div>
       <div class="world-row" id="r2i"></div>
       <div class="world-row" id="r3i"></div>
+      <div class="world-row" id="r4i"></div>
+      <div class="world-row" id="r5i"></div>
     </div>
     <canvas id="ringCanvas"></canvas>
     <button class="tbc-btn" id="continueWorld">
@@ -386,10 +391,7 @@ function handleResize() {
   }
   if (mhStarted) {
     mhCanvas.width = W; mhCanvas.height = H;
-    mhTmp.width    = W; mhTmp.height    = H;
-    mhCtx.font  = MH_FONT;
-    mhTextW     = mhCtx.measureText(MH_TEXT).width;
-    mhTextLeft  = (W - mhTextW) / 2;
+    computeMHLayout();
   }
   if (sbrStarted) {
     sbrCanvas.width = W; sbrCanvas.height = H;
@@ -411,19 +413,19 @@ window.addEventListener('resize', handleResize);
 /* ═══════════════════════════════════════════
    PAGE 1 — THE WORLD
 ═══════════════════════════════════════════ */
-const BASE_SPEEDS = [4.16, 2.6, 5.33];
-const ROW_PHASES  = [0, 0.40, 0.72];
+const BASE_SPEEDS = [4.16, 2.6, 5.33, 3.8, 4.7];
+const ROW_PHASES  = [0, 0.40, 0.72, 0.15, 0.58];
 const DECEL       = 0.93;
 const RIP_SPEED   = 0.048;
 
-const rowsN = ['r1n','r2n','r3n'].map(id => document.getElementById(id));
-const rowsI = ['r1i','r2i','r3i'].map(id => document.getElementById(id));
+const rowsN = ['r1n','r2n','r3n','r4n','r5n'].map(id => document.getElementById(id));
+const rowsI = ['r1i','r2i','r3i','r4i','r5i'].map(id => document.getElementById(id));
 const invertedLayer = document.getElementById('invertedLayer');
 const ringCanvas    = document.getElementById('ringCanvas');
 const rCtx          = ringCanvas.getContext('2d');
 
 let worldStarted = false, unitWidth = 0;
-let wOffsets = [0,0,0], wSpeeds = [...BASE_SPEEDS];
+let wOffsets = [0,0,0,0,0], wSpeeds = [...BASE_SPEEDS];
 let wState = 'scroll', wMouseDown = false;
 let ripProg = 0, ripDir = 0, maxRadius = 0;
 
@@ -445,7 +447,7 @@ function buildWorldRows() {
   const UNIT = 'THE WORLD  ';
   document.fonts.ready.then(() => {
     const probe = document.createElement('span');
-    probe.style.cssText = 'font-family:Prata,serif;font-size:30vh;white-space:nowrap;position:fixed;visibility:hidden;top:0;left:0;';
+    probe.style.cssText = 'font-family:Prata,serif;font-size:18vh;white-space:nowrap;position:fixed;visibility:hidden;top:0;left:0;';
     probe.textContent = UNIT; document.body.appendChild(probe);
     unitWidth = probe.getBoundingClientRect().width; document.body.removeChild(probe);
     const n = Math.ceil(window.innerWidth * 7 / unitWidth) + 6;
@@ -456,7 +458,7 @@ function buildWorldRows() {
 }
 function applyWorldRows() {
   if (!unitWidth) return;
-  for (let i=0;i<3;i++) {
+  for (let i=0;i<BASE_SPEEDS.length;i++) {
     const x = ((wOffsets[i] % unitWidth) + unitWidth) % unitWidth;
     const tx = `translateX(${-x}px)`;
     rowsN[i].style.transform = tx; rowsI[i].style.transform = tx;
@@ -471,17 +473,17 @@ function resetWorld() {
 }
 function worldLoop() {
   if (wState==='scroll') {
-    for (let i=0;i<3;i++) { wOffsets[i]+=BASE_SPEEDS[i]; if(unitWidth) wOffsets[i]%=unitWidth; }
+    for (let i=0;i<BASE_SPEEDS.length;i++) { wOffsets[i]+=BASE_SPEEDS[i]; if(unitWidth) wOffsets[i]%=unitWidth; }
   } else if (wState==='decel') {
     let stop=true;
-    for (let i=0;i<3;i++) {
+    for (let i=0;i<BASE_SPEEDS.length;i++) {
       wSpeeds[i]*=DECEL; wOffsets[i]+=wSpeeds[i]; if(unitWidth) wOffsets[i]%=unitWidth;
       if(wSpeeds[i]>=0.1) stop=false;
     }
     if (stop) { wSpeeds.fill(0); wState=wMouseDown?'stopped':'resume'; }
   } else if (wState==='resume') {
     let full=true;
-    for (let i=0;i<3;i++) {
+    for (let i=0;i<BASE_SPEEDS.length;i++) {
       wSpeeds[i]=Math.min(wSpeeds[i]+0.08,BASE_SPEEDS[i]);
       wOffsets[i]+=wSpeeds[i]; if(unitWidth) wOffsets[i]%=unitWidth;
       if(wSpeeds[i]<BASE_SPEEDS[i]) full=false;
@@ -517,7 +519,7 @@ function _worldPress() {
   playFX(sfx.p1);
 }
 pageWorld.addEventListener('mousedown', _worldPress);
-pageWorld.addEventListener('touchstart', e => { e.preventDefault(); _worldPress(); }, { passive: false });
+pageWorld.addEventListener('touchstart', e => { if (e.target.closest('#continueWorld')) return; e.preventDefault(); _worldPress(); }, { passive: false });
 pageWorld.addEventListener('mouseup',    wRelease);
 pageWorld.addEventListener('touchend',   e => { e.preventDefault(); wRelease(); }, { passive: false });
 pageWorld.addEventListener('mouseleave', () => { if(wMouseDown) wRelease(); });
@@ -746,12 +748,36 @@ function updateMHDims() { MH_FONT = dynFontPt(128, 24) + 'pt Prata'; }
 updateMHDims();
 
 let mhStarted   = false;
-let mhCanvas, mhCtx, mhTmp, mhTmpCtx;
+let mhCanvas, mhCtx;
 let mhWipeOff   = 0;
 let mhExtraSpd  = 0;
 let mhMouseDown = false;
 let mhTextLeft  = 0;
 let mhTextW     = 0;
+let mhLines     = [];  // [{text, leftX, y}, ...]
+
+function computeMHLayout() {
+  const W = mhCanvas.width, H = mhCanvas.height;
+  mhCtx.font = MH_FONT;
+  const fullW = mhCtx.measureText(MH_TEXT).width;
+  if (fullW <= W * 0.92) {
+    mhTextW    = fullW;
+    mhTextLeft = (W - fullW) / 2;
+    mhLines    = [{ text: MH_TEXT, leftX: mhTextLeft, y: H / 2 }];
+  } else {
+    // Split into two lines on mobile
+    const parts = ['MADE IN', 'HEAVEN'];
+    const ws    = parts.map(p => mhCtx.measureText(p).width);
+    mhTextW     = Math.max(ws[0], ws[1]);
+    mhTextLeft  = (W - mhTextW) / 2;
+    const pt    = dynFontPt(128, 24);
+    const lineH = Math.round(pt * (4 / 3) * 1.3);  // approx px line-height
+    mhLines = [
+      { text: parts[0], leftX: (W - ws[0]) / 2, y: H / 2 - lineH / 2 },
+      { text: parts[1], leftX: (W - ws[1]) / 2, y: H / 2 + lineH / 2 },
+    ];
+  }
+}
 
 function initMH() {
   if (mhStarted) return; mhStarted = true;
@@ -759,14 +785,8 @@ function initMH() {
   mhCtx    = mhCanvas.getContext('2d');
   mhCanvas.width  = window.innerWidth;
   mhCanvas.height = window.innerHeight;
-  mhTmp        = document.createElement('canvas');
-  mhTmp.width  = mhCanvas.width;
-  mhTmp.height = mhCanvas.height;
-  mhTmpCtx     = mhTmp.getContext('2d');
   document.fonts.ready.then(() => {
-    mhCtx.font  = MH_FONT;
-    mhTextW     = mhCtx.measureText(MH_TEXT).width;
-    mhTextLeft  = (mhCanvas.width - mhTextW) / 2;
+    computeMHLayout();
     requestAnimationFrame(mhLoop);
   });
   function mhDown() { mhMouseDown = true;  sfx.p4.play().catch(()=>{}); }
@@ -793,7 +813,7 @@ function mhLoop() {
   requestAnimationFrame(mhLoop);
 }
 function mhRender(gradW, loopW) {
-  const W = mhCanvas.width, H = mhCanvas.height, Y = H / 2;
+  const W = mhCanvas.width, H = mhCanvas.height;
   mhCtx.fillStyle = MH_BG; mhCtx.fillRect(0, 0, W, H);
   const gCenter = mhTextLeft - gradW / 2 + (mhWipeOff % loopW);
   const gx0 = gCenter - gradW / 2;
@@ -814,10 +834,12 @@ function mhRender(gradW, loopW) {
     mhCtx.save(); mhCtx.globalAlpha = bgAlpha; mhCtx.fillStyle = bgGrad;
     mhCtx.fillRect(0, 0, W, H); mhCtx.restore();
   }
+  // Base text — solid color
   mhCtx.font = MH_FONT; mhCtx.fillStyle = MH_COLOR;
-  mhCtx.textBaseline = 'middle'; mhCtx.fillText(MH_TEXT, mhTextLeft, Y);
-  mhTmpCtx.clearRect(0, 0, W, H);
-  const grad = mhTmpCtx.createLinearGradient(gx0, 0, gx1, 0);
+  mhCtx.textBaseline = 'middle';
+  for (const ln of mhLines) mhCtx.fillText(ln.text, ln.leftX, ln.y);
+  // Wipe gradient overlay on text — gradient as fillStyle (works on all platforms)
+  const grad = mhCtx.createLinearGradient(gx0, 0, gx1, 0);
   grad.addColorStop(0,    'rgba(247,225,102,0)');
   grad.addColorStop(0.14, '#F7E166');
   grad.addColorStop(0.34, '#50DEFE');
@@ -825,14 +847,12 @@ function mhRender(gradW, loopW) {
   grad.addColorStop(0.66, '#50DEFE');
   grad.addColorStop(0.86, '#F7E166');
   grad.addColorStop(1,    'rgba(247,225,102,0)');
-  mhTmpCtx.fillStyle = grad; mhTmpCtx.fillRect(0, 0, W, H);
-  mhTmpCtx.globalCompositeOperation = 'destination-in';
-  mhTmpCtx.font = MH_FONT; mhTmpCtx.fillStyle = '#ffffff';
-  mhTmpCtx.textBaseline = 'middle'; mhTmpCtx.fillText(MH_TEXT, mhTextLeft, Y);
-  mhTmpCtx.globalCompositeOperation = 'source-over';
   const blur = Math.min(mhExtraSpd * 0.18, 14);
-  mhCtx.filter = blur > 0.3 ? `blur(${blur.toFixed(1)}px)` : 'none';
-  mhCtx.drawImage(mhTmp, 0, 0); mhCtx.filter = 'none';
+  if (blur > 0.3) mhCtx.filter = `blur(${blur.toFixed(1)}px)`;
+  mhCtx.font = MH_FONT; mhCtx.fillStyle = grad;
+  mhCtx.textBaseline = 'middle';
+  for (const ln of mhLines) mhCtx.fillText(ln.text, ln.leftX, ln.y);
+  mhCtx.filter = 'none';
 }
 
 
