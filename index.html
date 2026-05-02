@@ -235,8 +235,10 @@ function navTo(n) {
 
   if (n > prev) {
     // ── Forward: prev exits LEFT, next enters from RIGHT ──
-    if (prev === 0) { pageMain.classList.add('exit'); continueMain.classList.add('hidden'); }
+    if (prev === 0) { pageMain.classList.add('exit'); continueMain.classList.add('hidden'); sfx.p0.pause(); }
     else { pageNodes[prev].classList.remove('active'); pageNodes[prev].classList.add('exit-left'); }
+    if (prev === 4) { sfx.p4.pause(); sfx.p4.currentTime = 0; }
+    if (prev === 5) { sfx.p5.pause(); sfx.p5.currentTime = 0; }
     pageNodes[n].classList.add('active');
     if (n === 1 && !worldStarted) initWorld();
     if (n === 2 && !kqStarted)    initKQ();
@@ -244,13 +246,31 @@ function navTo(n) {
     if (n === 4 && !mhStarted)    initMH();
     if (n === 5 && !sbrStarted)   initSBR();
   } else {
-    // ── Back: prev exits RIGHT, next enters from LEFT ──
+    // ── Back: current page exits RIGHT, previous slides in from LEFT ──
     if (prev === 1) resetWorld();
+    // Stop hold-audio for pages that use it
+    if (prev === 4) { sfx.p4.pause(); sfx.p4.currentTime = 0; }
+    if (prev === 5) { sfx.p5.pause(); sfx.p5.currentTime = 0; }
     pageNodes[prev].classList.remove('active', 'exit-left');
-    if (n === 0) { pageMain.classList.remove('exit'); continueMain.classList.remove('hidden'); }
-    else {
-      pageNodes[n].classList.add('active');
-      setTimeout(() => pageNodes[n].classList.remove('exit-left'), 960);
+    if (n === 0) {
+      pageMain.classList.remove('exit'); continueMain.classList.remove('hidden');
+      sfx.p0.play().catch(() => {});
+    } else {
+      const el = pageNodes[n];
+      // 1. Disable transition, snap to left edge (where the page previously exited to)
+      el.style.transition = 'none';
+      el.classList.remove('exit-left');
+      el.style.transform  = 'translateX(-100%)';
+      el.style.opacity    = '0';
+      // 2. Force a synchronous reflow so the browser registers the start position
+      void el.offsetWidth;
+      // 3. Re-enable transition and add active → animates smoothly from left
+      el.style.transition = '';
+      el.classList.add('active');
+      requestAnimationFrame(() => {
+        el.style.transform = '';
+        el.style.opacity   = '';
+      });
     }
   }
 }
@@ -279,6 +299,44 @@ window.addEventListener('wheel', e => {
   if (e.deltaY > 0 || e.deltaX > 0) navTo(currentPage + 1);
   else navTo(currentPage - 1);
 }, { passive: true });
+
+
+/* ═══════════════════════════════════════════
+   AUDIO
+   P0 → background loop on main title
+   P1-P3 → one-shot SFX per click
+   P4-P5 → ambient loop while mouse held
+═══════════════════════════════════════════ */
+function makeAudio(src, vol, loop) {
+  const a = new Audio(src);
+  a.volume = vol;
+  a.loop   = !!loop;
+  return a;
+}
+const sfx = {
+  p0: makeAudio('P0.mp3', 0.45, true),
+  p1: makeAudio('P1.mp3', 0.80, false),
+  p2: makeAudio('P2.mp3', 0.80, false),
+  p3: makeAudio('P3.mp3', 0.80, false),
+  p4: makeAudio('p4.mp3', 0.65, true),
+  p5: makeAudio('P5.mp3', 0.65, true),
+};
+
+// Helper: restart a one-shot SFX from the beginning
+function playFX(a) { a.currentTime = 0; a.play().catch(() => {}); }
+
+// Try to auto-play P0; if blocked by browser policy, start on first interaction
+(function startBGMusic() {
+  sfx.p0.play().catch(() => {
+    const unlock = () => {
+      sfx.p0.play().catch(() => {});
+      document.removeEventListener('pointerdown', unlock);
+      document.removeEventListener('keydown',     unlock);
+    };
+    document.addEventListener('pointerdown', unlock, { once: true });
+    document.addEventListener('keydown',     unlock, { once: true });
+  });
+})();
 
 
 /* ═══════════════════════════════════════════
@@ -387,6 +445,7 @@ pageWorld.addEventListener('mousedown',()=>{
     if(wState==='scroll') wSpeeds=[...BASE_SPEEDS];
     wState='decel'; ripDir=1; ripProg=0;
   }
+  playFX(sfx.p1);
 });
 pageWorld.addEventListener('mouseup',wRelease);
 pageWorld.addEventListener('mouseleave',()=>{if(wMouseDown)wRelease();});
@@ -488,6 +547,7 @@ function kqLoop() {
 }
 function kqClick(e){
   if(currentPage!==2||!kqCharData) return;
+  playFX(sfx.p2);
   const rect=kqCanvas.getBoundingClientRect();
   const cx=e.clientX-rect.left, cy=e.clientY-rect.top;
   const H=kqCanvas.height, scrolled=kqScrollY;
@@ -564,6 +624,7 @@ function krLoop() {
 }
 function krClick(e){
   if(currentPage!==3||!krChars.length) return;
+  playFX(sfx.p3);
   const rect=krCanvas.getBoundingClientRect();
   const cx=e.clientX-rect.left;
   const W=krCanvas.width, scrolled=krScrollX;
@@ -637,9 +698,9 @@ function initMH() {
     requestAnimationFrame(mhLoop);
   });
 
-  mhCanvas.addEventListener('mousedown', () => { mhMouseDown = true; });
-  mhCanvas.addEventListener('mouseup',   () => { mhMouseDown = false; });
-  mhCanvas.addEventListener('mouseleave',() => { mhMouseDown = false; });
+  mhCanvas.addEventListener('mousedown', () => { mhMouseDown = true;  sfx.p4.play().catch(()=>{}); });
+  mhCanvas.addEventListener('mouseup',   () => { mhMouseDown = false; sfx.p4.pause(); sfx.p4.currentTime = 0; });
+  mhCanvas.addEventListener('mouseleave',() => { mhMouseDown = false; sfx.p4.pause(); sfx.p4.currentTime = 0; });
 }
 
 function mhLoop() {
@@ -785,9 +846,9 @@ function initSBR() {
     requestAnimationFrame(sbrLoop);
   });
 
-  sbrCanvas.addEventListener('mousedown', () => { sbrMouseDown = true; });
-  sbrCanvas.addEventListener('mouseup',   () => { sbrMouseDown = false; });
-  sbrCanvas.addEventListener('mouseleave',() => { sbrMouseDown = false; });
+  sbrCanvas.addEventListener('mousedown', () => { sbrMouseDown = true;  sfx.p5.play().catch(()=>{}); });
+  sbrCanvas.addEventListener('mouseup',   () => { sbrMouseDown = false; sfx.p5.pause(); sfx.p5.currentTime = 0; });
+  sbrCanvas.addEventListener('mouseleave',() => { sbrMouseDown = false; sfx.p5.pause(); sfx.p5.currentTime = 0; });
 }
 
 function sbrLoop() {
